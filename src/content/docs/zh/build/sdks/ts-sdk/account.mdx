@@ -101,3 +101,35 @@ const account = Account.fromDerivationPath({
   scheme: SigningSchemeInput.Secp256k1Ecdsa,
 });
 ```
+
+## 后量子账户（SLH-DSA-SHA2-128s）
+
+从 `@aptos-labs/ts-sdk` `8.0.0` 开始，您可以创建和恢复后量子 **SLH-DSA-SHA2-128s**（[AIP-137](/zh/network/blockchain/accounts#后量子-slh-dsa-sha2-128saip-137)，FIPS 205）账户。后量子密码学实现隔离在按需导入的子路径 `@aptos-labs/ts-sdk/slh-dsa-sha2-128s` 下，只有显式导入时打包工具才会引入 `@noble/post-quantum`。
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// 生成一个新的 SLH-DSA-SHA2-128s 账户
+const pqAccount = Account.generate({ scheme: SigningSchemeInput.SlhDsaSha2128s });
+```
+
+您也可以使用 `SlhDsaSha2128sPrivateKey` 和 AIP-80 编码（`slh-dsa-sha2-128s-priv-0x...`）直接创建或恢复密钥：
+
+```typescript
+import { Account } from "@aptos-labs/ts-sdk";
+import { SlhDsaSha2128sPrivateKey } from "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// 生成私钥并派生账户
+const privateKey = SlhDsaSha2128sPrivateKey.generate();
+const account = Account.fromPrivateKey({ privateKey });
+
+// 导出并从 AIP-80 字符串恢复（"slh-dsa-sha2-128s-priv-0x..."）
+const aip80Key = privateKey.toAIP80String();
+const restoredKey = new SlhDsaSha2128sPrivateKey(aip80Key, true);
+const restoredAccount = Account.fromPrivateKey({ privateKey: restoredKey });
+```
+
+<Aside type="caution" title="暂不支持助记词派生">
+  在派生标准最终确定之前，**暂不支持**通过 `Account.fromDerivationPath()` 对 `SigningSchemeInput.SlhDsaSha2128s` 进行 BIP-39 助记词 / HD 密钥派生（调用将抛出错误）。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+</Aside>

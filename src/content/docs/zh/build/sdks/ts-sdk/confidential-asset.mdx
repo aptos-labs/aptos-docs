@@ -14,6 +14,10 @@ import PackageTabs from '@components/PackageTabs.astro';
 
 <PackageTabs type="add" pkg="@aptos-labs/ts-sdk @aptos-labs/confidential-asset" pkgManagers={['npm', 'yarn', 'pnpm']} />
 
+<Aside type="note">
+  `@aptos-labs/confidential-asset` `2.4.0+` 同时支持 `@aptos-labs/ts-sdk` `^7.3.0` 和 `^8.0.0`。
+</Aside>
+
 该包依赖 `@aptos-labs/confidential-asset-bindings` 执行密码学操作（Bulletproof 范围证明和离散对数解密）。WASM 二进制文件按需加载：
 
 - **浏览器**：自动从 unpkg CDN 获取。
@@ -70,7 +74,14 @@ const dkHex = dk.toString();
 
 // 从已保存的十六进制字符串恢复
 const restoredDk = new TwistedEd25519PrivateKey(dkHex);
+
+// 或从钱包签名确定性派生（无需单独备份）
+const message = TwistedEd25519PrivateKey.getDecryptionKeySigningMessage(Network.MAINNET);
+const signature = account.sign(message);
+const derivedDk = TwistedEd25519PrivateKey.fromSignature(signature);
 ```
+
+对于 [Keyless](/zh/build/guides/aptos-keyless) 账户，还可以通过 `TwistedEd25519PrivateKey.fromPepperBase(pepperBase)` 确定性派生解密密钥。
 
 <Aside type="caution">
   解密密钥是解密余额、生成花费证明的唯一凭证。一旦丢失，机密余额将无法恢复。请安全存储——最佳实践是从用户签名密钥确定性派生，这样无需单独备份。
@@ -355,4 +366,4 @@ await ca.deposit({ signer: alice, tokenAddress: TOKEN, amount: 1000n, withFeePay
 
 - [机密资产智能合约参考](/zh/build/smart-contracts/confidential-asset)
 - [WASM 绑定库](https://github.com/aptos-labs/confidential-asset-bindings)
-- [SDK 源码](https://github.com/aptos-labs/aptos-ts-sdk/tree/main/confidential-asset)
+- [SDK 源码](https://github.com/aptos-labs/aptos-ts-sdk/tree/main/packages/confidential-asset)

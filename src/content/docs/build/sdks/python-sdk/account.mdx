@@ -1,15 +1,19 @@
 ---
 title: "Python SDK - Creating and Managing Accounts"
-description: "Learn how to generate, fund, and manage Aptos accounts using the Python SDK with Ed25519, Secp256k1, and mnemonic derivation"
+description: "Learn how to generate, fund, and manage Aptos accounts using the Python SDK with Ed25519, Secp256k1, SLH-DSA-SHA2-128s, and mnemonic derivation"
 sidebar:
   label: "Accounts"
 ---
+
+import { Aside } from '@astrojs/starlight/components';
 
 There are several ways to generate account credentials using the Python SDK. You can
 use:
 
 - `Account.generate()` for a new Ed25519 account
 - `Account.generate_secp256k1()` for a new Secp256k1 account
+- `Account.generate_slh_dsa_sha2_128s()` for a new post-quantum SLH-DSA-SHA2-128s account (`aptos-sdk` `0.13.0+`)
+- `MultiKeyAccount(...)` for K-of-N mixed Ed25519 / Secp256k1 / SLH-DSA-SHA2-128s accounts (`aptos-sdk` `0.13.0+`)
 - `Account.from_private_key(...)` to restore from an existing key
 - `Account.from_mnemonic(...)` to derive from a BIP-39 phrase
 
@@ -83,3 +87,53 @@ account_1 = Account.from_mnemonic(phrase, path="m/44'/637'/1'/0'/0'")
 
 Account fields are properties, not methods: use `account.address`,
 `account.public_key`, and `account.private_key`.
+
+<Aside type="note" title="Private keys are redacted in str() and repr()">
+  Starting in `aptos-sdk` `0.13.0` (`aptos_sdk.v2` `0.2.0`), `str()` and `repr()` on `aptos_sdk.v2` private keys render `<ClassName>(<redacted>)` to avoid leaking secrets in logs or tracebacks. To export key material explicitly, call `private_key.aip80()` or `private_key.hex()`.
+</Aside>
+
+### Multi-key accounts
+
+Starting in `aptos-sdk` `0.13.0` (`aptos_sdk.v2` `0.2.0`), use `MultiKeyAccount` to create K-of-N accounts combining Ed25519, Secp256k1, and post-quantum SLH-DSA-SHA2-128s keys (legacy `aptos_sdk` v1 also adds SLH-DSA-SHA2-128s and MultiKey support in `0.13.0`):
+
+```python
+from aptos_sdk.v2 import MultiKeyAccount
+from aptos_sdk.v2.crypto import (
+    Ed25519PrivateKey,
+    MultiKeyPublicKey,
+    Secp256k1PrivateKey,
+    SlhDsaSha2128sPrivateKey,
+)
+
+keys = [
+    Ed25519PrivateKey.generate(),
+    Secp256k1PrivateKey.generate(),
+    SlhDsaSha2128sPrivateKey.generate(),
+]
+multi_key = MultiKeyPublicKey([k.public_key() for k in keys], signatures_required=2)
+multi_account = MultiKeyAccount(multi_key, keys)
+```
+
+## Post-Quantum Accounts (SLH-DSA-SHA2-128s)
+
+Starting in `aptos-sdk` `0.13.0` (`aptos_sdk.v2` `0.2.0`), you can create and restore post-quantum **SLH-DSA-SHA2-128s** ([AIP-137](/network/blockchain/accounts#post-quantum-slh-dsa-sha2-128s-aip-137), FIPS 205) accounts in both `aptos_sdk.v2` and legacy `aptos_sdk` v1. Install the optional `slh-dsa-sha2-128s` extra (`pqcrypto`) to enable signing and verification (key parsing, address derivation, and BCS serialization work without the extra):
+
+```shellscript filename="Terminal"
+pip install "aptos-sdk[slh-dsa-sha2-128s]"
+```
+
+```python
+from aptos_sdk.v2 import Account
+from aptos_sdk.v2.crypto import SlhDsaSha2128sPrivateKey
+
+# Generate a new SLH-DSA-SHA2-128s account
+pq_account = Account.generate_slh_dsa_sha2_128s()
+
+# Restore from a 48-byte hex or AIP-80 string ("slh-dsa-sha2-128s-priv-0x...")
+pq_key = SlhDsaSha2128sPrivateKey.from_str("slh-dsa-sha2-128s-priv-0x...")
+restored = Account.from_private_key(pq_key)
+```
+
+<Aside type="caution" title="Mnemonic derivation not yet supported">
+  BIP-39 mnemonic / HD key derivation via `Account.from_mnemonic(...)` is **not supported yet** for SLH-DSA-SHA2-128s while the derivation standard is finalized. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
+</Aside>

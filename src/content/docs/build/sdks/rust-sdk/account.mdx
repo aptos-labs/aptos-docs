@@ -1,15 +1,18 @@
 ---
 title: "Rust SDK - Creating and Managing Accounts"
-description: "Learn how to generate, fund, and manage Aptos accounts using the Rust SDK with Ed25519, Secp256k1, and mnemonic derivation"
+description: "Learn how to generate, fund, and manage Aptos accounts using the Rust SDK with Ed25519, Secp256k1, SLH-DSA-SHA2-128s, and mnemonic derivation"
 sidebar:
   label: "Accounts"
 ---
+
+import { Aside } from '@astrojs/starlight/components';
 
 There are several ways to generate account credentials using the Rust SDK. You can
 use:
 
 - `Ed25519Account::generate()`
 - `Secp256k1Account::generate()`
+- `SlhDsaSha2128sAccount::generate()` (requires the `slh-dsa-sha2-128s` feature)
 - `Ed25519Account::from_private_key_hex(...)`
 - `Ed25519Account::from_mnemonic(...)`
 
@@ -87,3 +90,38 @@ let multi_key = MultiKeyAccount::new(
     2, // threshold
 )?;
 ```
+
+## Post-Quantum Accounts (SLH-DSA-SHA2-128s)
+
+Starting in `aptos-sdk` `0.9.0`, you can create and restore post-quantum **SLH-DSA-SHA2-128s** ([AIP-137](/network/blockchain/accounts#post-quantum-slh-dsa-sha2-128s-aip-137), FIPS 205) accounts by enabling the `slh-dsa-sha2-128s` feature in `Cargo.toml`:
+
+```toml filename="Cargo.toml"
+[dependencies]
+aptos-sdk = { version = "0.9", features = ["slh-dsa-sha2-128s"] }
+```
+
+Generate or restore an `SlhDsaSha2128sAccount`, or combine it in a `MultiKeyAccount`:
+
+```rust
+use aptos_sdk::account::{AnyPrivateKey, MultiKeyAccount, SlhDsaSha2128sAccount};
+use aptos_sdk::crypto::{Ed25519PrivateKey, SlhDsaSha2128sPrivateKey};
+
+// Generate a new SLH-DSA-SHA2-128s account
+let pq_account = SlhDsaSha2128sAccount::generate();
+
+// Restore from a 48-byte hex or AIP-80 string ("slh-dsa-sha2-128s-priv-0x...")
+let restored = SlhDsaSha2128sAccount::from_private_key_hex(&aip80_or_hex)?;
+
+// Hybrid Ed25519 + SLH-DSA-SHA2-128s MultiKey account
+let hybrid = MultiKeyAccount::new(
+    vec![
+        AnyPrivateKey::ed25519(Ed25519PrivateKey::generate()),
+        AnyPrivateKey::slh_dsa_sha2_128s(SlhDsaSha2128sPrivateKey::generate()),
+    ],
+    2,
+)?;
+```
+
+<Aside type="caution" title="Mnemonic derivation not yet supported">
+  BIP-39 mnemonic / HD key derivation for SLH-DSA-SHA2-128s is **not supported yet** while the derivation standard is finalized. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
+</Aside>

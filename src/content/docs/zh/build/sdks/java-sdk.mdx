@@ -1,0 +1,206 @@
+---
+title: "Java SDK (Japtos)"
+description: "适用于 Java 17+ 和 Android（API 26+）的官方纯 Java Aptos SDK（Japtos），支持 Ed25519、后量子 SLH-DSA-SHA2-128s、多密钥账户、BCS 序列化与代付 Gas 交易"
+sidebar:
+  label: "Java SDK"
+---
+
+import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/components';
+
+<div className="flex gap-2 mt-6 flex-wrap">
+  <a target="_blank" href="https://github.com/aptos-labs/japtos">
+    ![Github Repo Stars](https://img.shields.io/github/stars/aptos-labs/japtos)
+  </a>
+
+  <a target="_blank" href="https://central.sonatype.com/artifact/io.github.aptos-labs/japtos">
+    ![Maven Central](https://img.shields.io/maven-central/v/io.github.aptos-labs/japtos.svg?label=Maven%20Central)
+  </a>
+
+  <a target="_blank" href="https://javadoc.io/doc/io.github.aptos-labs/japtos">
+    ![Javadoc](https://javadoc.io/badge2/io.github.aptos-labs/japtos/javadoc.svg)
+  </a>
+</div>
+
+[Japtos](https://github.com/aptos-labs/japtos) 是在 Aptos 区块链上进行开发的官方纯 Java SDK。由于不包含仅限 JVM 的运行时依赖，同一构建产物（`io.github.aptos-labs:japtos`）可同时运行在 **Java 17+** 服务端与 **Android（API 26+）** 平台上。
+
+它提供账户管理（Ed25519、后量子 SLH-DSA-SHA2-128s、MultiEd25519 与 MultiKey）、BIP-39/BIP-44 分层确定性钱包、BCS 序列化、全节点 REST 客户端、Move `Option` 辅助工具以及代付 Gas（Fee Payer）交易支持。
+
+## 环境要求
+
+- **JVM**：Java 17+（`maven.compiler.release=17`）
+- **Android**：API 26+，搭配 Android Gradle Plugin 8.0+ 与 Java 17 核心库脱糖（core library desugaring）
+- **构建工具**：Maven 3.6+ 或 Gradle 8+
+
+<Aside type="note" title="Japtos 2.0.0 许可证与版本亮点">
+  从 `2.0.0` 开始，Japtos 基于 BouncyCastle FIPS 205 新增后量子 **SLH-DSA-SHA2-128s（AIP-137）** 签名支持，修复了 `Transaction.toBcsBytes()`、`u128`/`u256` 小端序 BCS 编码以及 `MultiEd25519`/`MultiKey` 认证密钥派生问题，并将许可证从 Apache 2.0 切换为 [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE)（每个已发布版本在发布四年后自动转为 Apache 2.0）。
+</Aside>
+
+## 安装
+
+从 [Maven Central](https://central.sonatype.com/artifact/io.github.aptos-labs/japtos) 添加 `io.github.aptos-labs:japtos:2.0.0`：
+
+<Tabs>
+  <TabItem label="Maven">
+    ```xml filename="pom.xml"
+    <dependency>
+      <groupId>io.github.aptos-labs</groupId>
+      <artifactId>japtos</artifactId>
+      <version>2.0.0</version>
+    </dependency>
+    ```
+  </TabItem>
+
+  <TabItem label="Gradle (Kotlin DSL)">
+    ```kotlin filename="build.gradle.kts"
+    dependencies {
+        implementation("io.github.aptos-labs:japtos:2.0.0")
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Gradle (Groovy DSL)">
+    ```groovy filename="build.gradle"
+    dependencies {
+        implementation 'io.github.aptos-labs:japtos:2.0.0'
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## 快速入门
+
+### 连接到网络
+
+```java
+import com.aptoslabs.japtos.api.AptosConfig;
+import com.aptoslabs.japtos.client.AptosClient;
+
+// 支持的预设网络：MAINNET、TESTNET、DEVNET、LOCALNET
+AptosConfig config = AptosConfig.builder()
+        .network(AptosConfig.Network.DEVNET)
+        .build();
+
+AptosClient client = new AptosClient(config);
+```
+
+### 生成或导入 Ed25519 账户
+
+```java
+import com.aptoslabs.japtos.account.Ed25519Account;
+import com.aptoslabs.japtos.core.crypto.Ed25519PrivateKey;
+
+// 生成新的 Ed25519 账户
+Ed25519Account account = Ed25519Account.generate();
+System.out.println("Address: " + account.getAccountAddress());
+
+// 或从已有的十六进制私钥恢复
+Ed25519PrivateKey privateKey = Ed25519PrivateKey.fromHex("your_private_key_hex");
+Ed25519Account restored = Ed25519Account.fromPrivateKey(privateKey);
+```
+
+你也可以使用 Aptos BIP-44 币种编号 `637` 从 BIP-39 助记词派生 Ed25519 账户：
+
+```java
+import com.aptoslabs.japtos.account.Account;
+import com.aptoslabs.japtos.account.Ed25519Account;
+
+String mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+Ed25519Account hdAccount = Account.fromDerivationPath("m/44'/637'/0'/0'/0'", mnemonic);
+```
+
+### 构建、签名并提交交易
+
+```java
+import com.aptoslabs.japtos.client.dto.PendingTransaction;
+import com.aptoslabs.japtos.client.dto.Transaction;
+import com.aptoslabs.japtos.core.AccountAddress;
+import com.aptoslabs.japtos.transaction.RawTransaction;
+import com.aptoslabs.japtos.transaction.SignedTransaction;
+import com.aptoslabs.japtos.types.EntryFunctionPayload;
+import com.aptoslabs.japtos.types.Identifier;
+import com.aptoslabs.japtos.types.ModuleId;
+import com.aptoslabs.japtos.types.StructTag;
+import com.aptoslabs.japtos.types.TransactionArgument;
+import com.aptoslabs.japtos.types.TransactionPayload;
+import com.aptoslabs.japtos.types.TypeTag;
+import java.util.Arrays;
+
+AccountAddress aptosFramework = AccountAddress.fromHex(
+        "0x0000000000000000000000000000000000000000000000000000000000000001");
+
+TransactionPayload payload = new EntryFunctionPayload(
+        new ModuleId(aptosFramework, new Identifier("coin")),
+        new Identifier("transfer"),
+        Arrays.asList(new TypeTag.Struct(new StructTag(
+                aptosFramework,
+                new Identifier("aptos_coin"),
+                new Identifier("AptosCoin"),
+                Arrays.asList()))),
+        Arrays.asList(
+                new TransactionArgument.AccountAddress(recipientAddress),
+                new TransactionArgument.U64(1_000_000L))); // 0.01 APT（单位 octa）
+
+RawTransaction rawTx = new RawTransaction(
+        account.getAccountAddress(),
+        sequenceNumber,
+        payload,
+        1_000_000L,
+        100L,
+        System.currentTimeMillis() / 1000 + 3600,
+        chainId);
+
+SignedTransaction signedTx = new SignedTransaction(
+        rawTx, account.signTransactionWithAuthenticator(rawTx));
+
+PendingTransaction pendingTx = client.submitTransaction(signedTx);
+Transaction committedTx = client.waitForTransaction(pendingTx.getHash());
+System.out.println("Success: " + committedTx.isSuccess());
+```
+
+## 后量子 SLH-DSA-SHA2-128s 账户（AIP-137）
+
+Japtos `2.0.0+` 基于 BouncyCastle 支持后量子 **SLH-DSA-SHA2-128s**（[FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)，AIP-137）账户。每个密钥使用 48 字节三段种子私钥和 32 字节公钥（`AnyPublicKey` 变体 `5`），并生成 7,856 字节的签名（`AnySignature` 变体 `4`），通过 `SingleKeyAuthenticator` 封装。
+
+```java
+import com.aptoslabs.japtos.account.Account;
+import com.aptoslabs.japtos.account.SlhDsaSha2128sAccount;
+import com.aptoslabs.japtos.core.crypto.SlhDsaSha2128sPrivateKey;
+
+// 生成新的 SLH-DSA-SHA2-128s 账户
+SlhDsaSha2128sAccount pqAccount = SlhDsaSha2128sAccount.create();
+
+// 或通过指定签名方案的工厂方法生成
+Account sameScheme = Account.generate(Account.SigningScheme.SLH_DSA_SHA2_128S);
+
+// 使用 AIP-80 格式（"slh-dsa-sha2-128s-priv-0x..."）导出并重新导入
+String aip80Key = pqAccount.getPrivateKeyHex();
+SlhDsaSha2128sPrivateKey key = SlhDsaSha2128sPrivateKey.fromHex(aip80Key, true);
+SlhDsaSha2128sAccount imported = SlhDsaSha2128sAccount.fromPrivateKey(key);
+```
+
+<Aside type="caution" title="暂不支持助记词派生">
+  在派生标准最终确定之前，**暂不支持**对 `SLH-DSA-SHA2-128s` 进行 BIP-39 助记词 / HD 密钥派生。请直接使用 `SlhDsaSha2128sAccount.create()` 生成密钥，并妥善保管 48 字节的 AIP-80 私钥。此外，SLH-DSA-SHA2-128s 的链上交易验签受功能标志控制，仅在启用了该功能的网络上生效。
+</Aside>
+
+## Android 集成要点
+
+面向 Android（API 26+）构建时请注意：
+
+1. 启用 Java 17 兼容性与核心库脱糖（`isCoreLibraryDesugaringEnabled = true`，并添加 `com.android.tools:desugar_jdk_libs`）。
+2. 在应用启动时显式注册完整的 BouncyCastle `jdk18on` 提供程序（`Security.removeProvider("BC"); Security.insertProviderAt(new BouncyCastleProvider(), 1);`），避免被 Android 自带的精简版 BouncyCastle 覆盖。
+3. 在 `android.packaging.resources.excludes` 中排除重复的 BouncyCastle `META-INF` 文件。
+4. 切勿在主线程/UI 线程上调用 `AptosClient`（请在 `Dispatchers.IO` 协程或 `ExecutorService` 中执行）。
+
+完整的 Gradle 与 ProGuard/R8 配置请参阅 [Japtos README 的 Android Support 章节](https://github.com/aptos-labs/japtos#android-support)。
+
+## 相关资源
+
+<CardGrid>
+  <LinkCard href="https://github.com/aptos-labs/japtos" title="Japtos 仓库" description="源码、Android 集成指南、MultiKey 与 Gas Station 示例" target="_blank" />
+
+  <LinkCard href="https://central.sonatype.com/artifact/io.github.aptos-labs/japtos" title="Maven Central" description="已发布的 io.github.aptos-labs:japtos 制品" target="_blank" />
+
+  <LinkCard href="https://javadoc.io/doc/io.github.aptos-labs/japtos" title="Javadoc API 参考" description="完整的自动生成 API 文档" target="_blank" />
+
+  <LinkCard href="/zh/network/blockchain/accounts" title="Aptos 账户" description="认证方案、SingleKey、MultiKey 与后量子 SLH-DSA-SHA2-128s" />
+</CardGrid>

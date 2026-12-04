@@ -1,14 +1,17 @@
 ---
 title: "Python SDK：创建和管理账户"
-description: "了解如何使用 Python SDK 通过 Ed25519、Secp256k1 和助记词派生生成、注资和管理 Aptos 账户"
+description: "了解如何使用 Python SDK 通过 Ed25519、Secp256k1、SLH-DSA-SHA2-128s 和助记词派生生成、注资和管理 Aptos 账户"
 sidebar:
   label: "账户"
 ---
+
+import { Aside } from '@astrojs/starlight/components';
 
 Python SDK 提供多种生成账户凭据的方式，可使用：
 
 - `Account.generate()` 用于新的 Ed25519 账户
 - `Account.generate_secp256k1()` 用于新的 Secp256k1 账户
+- `Account.generate_slh_dsa_sha2_128s()` 用于新的后量子 SLH-DSA-SHA2-128s 账户（`aptos-sdk` `0.13.0+`）
 - `Account.from_private_key(...)` 从现有密钥恢复
 - `Account.from_mnemonic(...)` 从 BIP-39 助记词派生
 
@@ -78,3 +81,27 @@ account_1 = Account.from_mnemonic(phrase, path="m/44'/637'/1'/0'/0'")
 ```
 
 账户字段是属性而非方法：请使用 `account.address`、`account.public_key` 和 `account.private_key`。
+
+## 后量子账户（SLH-DSA-SHA2-128s）
+
+从 `aptos-sdk` `0.13.0`（`aptos_sdk.v2` `0.2.0`）起，您可以创建和恢复后量子 **SLH-DSA-SHA2-128s**（[AIP-137](/zh/network/blockchain/accounts#后量子-slh-dsa-sha2-128saip-137)，FIPS 205）账户。请安装可选的 `slh-dsa-sha2-128s` 扩展（`pqcrypto`）以启用签名与验签（密钥解析、地址派生和 BCS 序列化无需安装该扩展即可使用）：
+
+```shellscript filename="Terminal"
+pip install "aptos-sdk[slh-dsa-sha2-128s]"
+```
+
+```python
+from aptos_sdk.v2 import Account
+from aptos_sdk.v2.crypto import SlhDsaSha2128sPrivateKey
+
+# 生成新的 SLH-DSA-SHA2-128s 账户
+pq_account = Account.generate_slh_dsa_sha2_128s()
+
+# 从 48 字节十六进制或 AIP-80 字符串（"slh-dsa-sha2-128s-priv-0x..."）恢复
+pq_key = SlhDsaSha2128sPrivateKey.from_str("slh-dsa-sha2-128s-priv-0x...")
+restored = Account.from_private_key(pq_key)
+```
+
+<Aside type="caution" title="暂不支持助记词派生">
+  在派生标准最终确定之前，**暂不支持**通过 `Account.from_mnemonic(...)` 对 SLH-DSA-SHA2-128s 进行 BIP-39 助记词 / HD 密钥派生。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+</Aside>

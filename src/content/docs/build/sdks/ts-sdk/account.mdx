@@ -132,6 +132,21 @@ const restoredKey = new SlhDsaSha2128sPrivateKey(aip80Key, true);
 const restoredAccount = Account.fromPrivateKey({ privateKey: restoredKey });
 ```
 
-<Aside type="caution" title="Mnemonic derivation not yet supported">
-  BIP-39 mnemonic / HD derivation via `Account.fromDerivationPath()` is **not supported yet** for `SigningSchemeInput.SlhDsaSha2128s` while the derivation standard is finalized — calling it throws an error. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
+Starting in `@aptos-labs/ts-sdk` `8.0.1`, you can also derive SLH-DSA-SHA2-128s accounts from a BIP-39 English mnemonic using hardened SLIP-0010 / BIP-44 paths (`m/44'/637'/a'/c'/i'`, master HMAC key `"SLH-DSA-SHA2-128s seed"`):
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+const derivedPqAccount = Account.fromDerivationPath({
+  path: "m/44'/637'/0'/0'/0'",
+  mnemonic,
+  scheme: SigningSchemeInput.SlhDsaSha2128s,
+});
+```
+
+You can also derive a key directly via `SlhDsaSha2128sPrivateKey.fromDerivationPath(path, mnemonic)`. Import `@aptos-labs/ts-sdk/slh-dsa-sha2-128s` before calling `Account.fromDerivationPath` so the scheme handler and BIP-39 English wordlist are registered.
+
+<Aside type="note">
+  SLH-DSA-SHA2-128s derivation requires a 5-segment fully hardened path (`m/44'/637'/a'/c'/i'`) and strictly validates the BIP-39 English wordlist and checksum. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
 </Aside>

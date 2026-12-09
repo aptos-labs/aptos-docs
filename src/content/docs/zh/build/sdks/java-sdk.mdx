@@ -31,13 +31,13 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/com
 - **Android**：API 26+，搭配 Android Gradle Plugin 8.0+ 与 Java 17 核心库脱糖（core library desugaring）
 - **构建工具**：Maven 3.6+ 或 Gradle 8+
 
-<Aside type="note" title="Japtos 2.0.0 许可证与版本亮点">
-  从 `2.0.0` 开始，Japtos 基于 BouncyCastle FIPS 205 新增后量子 **SLH-DSA-SHA2-128s（AIP-137）** 签名支持，修复了 `Transaction.toBcsBytes()`、`u128`/`u256` 小端序 BCS 编码以及 `MultiEd25519`/`MultiKey` 认证密钥派生问题，并将许可证从 Apache 2.0 切换为 [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE)（每个已发布版本在发布四年后自动转为 Apache 2.0）。
+<Aside type="note" title="Japtos 2.0.x 许可证与版本亮点">
+  从 `2.0.0` 开始，Japtos 基于 BouncyCastle FIPS 205 新增后量子 **SLH-DSA-SHA2-128s（AIP-137）** 签名支持（`2.0.1` 进一步新增 SLH-DSA-SHA2-128s 的硬化 SLIP-0010 / BIP-44 助记词派生），修复了 `Transaction.toBcsBytes()`、`u128`/`u256` 小端序 BCS 编码以及 `MultiEd25519`/`MultiKey` 认证密钥派生问题，并将许可证从 Apache 2.0 切换为 [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE)（每个已发布版本在发布四年后自动转为 Apache 2.0）。
 </Aside>
 
 ## 安装
 
-从 [Maven Central](https://central.sonatype.com/artifact/io.github.aptos-labs/japtos) 添加 `io.github.aptos-labs:japtos:2.0.0`：
+从 [Maven Central](https://central.sonatype.com/artifact/io.github.aptos-labs/japtos) 添加 `io.github.aptos-labs:japtos:2.0.1`：
 
 <Tabs>
   <TabItem label="Maven">
@@ -45,7 +45,7 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/com
     <dependency>
       <groupId>io.github.aptos-labs</groupId>
       <artifactId>japtos</artifactId>
-      <version>2.0.0</version>
+      <version>2.0.1</version>
     </dependency>
     ```
   </TabItem>
@@ -53,7 +53,7 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/com
   <TabItem label="Gradle (Kotlin DSL)">
     ```kotlin filename="build.gradle.kts"
     dependencies {
-        implementation("io.github.aptos-labs:japtos:2.0.0")
+        implementation("io.github.aptos-labs:japtos:2.0.1")
     }
     ```
   </TabItem>
@@ -61,7 +61,7 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/com
   <TabItem label="Gradle (Groovy DSL)">
     ```groovy filename="build.gradle"
     dependencies {
-        implementation 'io.github.aptos-labs:japtos:2.0.0'
+        implementation 'io.github.aptos-labs:japtos:2.0.1'
     }
     ```
   </TabItem>
@@ -176,10 +176,18 @@ Account sameScheme = Account.generate(Account.SigningScheme.SLH_DSA_SHA2_128S);
 String aip80Key = pqAccount.getPrivateKeyHex();
 SlhDsaSha2128sPrivateKey key = SlhDsaSha2128sPrivateKey.fromHex(aip80Key, true);
 SlhDsaSha2128sAccount imported = SlhDsaSha2128sAccount.fromPrivateKey(key);
+
+// 从 BIP-39 英文助记词派生（Japtos 2.0.1+，要求严格全硬化路径 m/44'/637'/a'/c'/i'）
+SlhDsaSha2128sAccount derived = SlhDsaSha2128sAccount.createFromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic);
+Account derivedViaFactory = Account.fromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic, Account.SigningScheme.SLH_DSA_SHA2_128S);
 ```
 
-<Aside type="caution" title="暂不支持助记词派生">
-  在派生标准最终确定之前，**暂不支持**对 `SLH-DSA-SHA2-128s` 进行 BIP-39 助记词 / HD 密钥派生。请直接使用 `SlhDsaSha2128sAccount.create()` 生成密钥，并妥善保管 48 字节的 AIP-80 私钥。此外，SLH-DSA-SHA2-128s 的链上交易验签受功能标志控制，仅在启用了该功能的网络上生效。
+也可直接调用 `SlhDsaSha2128sPrivateKey.fromDerivationPath(path, mnemonic)` 派生私钥。
+
+<Aside type="note">
+  在 Japtos `2.0.1+` 中，SLH-DSA-SHA2-128s 助记词派生遵循 AIP-137 SLIP-0010（主密钥 `"SLH-DSA-SHA2-128s seed"`），要求严格的 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。此外，SLH-DSA-SHA2-128s 的链上交易验签受 Aptos 功能标志 `107` 控制，仅在启用了该功能的网络上生效。
 </Aside>
 
 ## Android 集成要点

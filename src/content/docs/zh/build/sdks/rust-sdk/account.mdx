@@ -106,6 +106,9 @@ let pq_account = SlhDsaSha2128sAccount::generate();
 // 从 48 字节十六进制或 AIP-80 字符串（"slh-dsa-sha2-128s-priv-0x..."）恢复
 let restored = SlhDsaSha2128sAccount::from_private_key_hex(&aip80_or_hex)?;
 
+// 从 BIP-39 英文助记词派生（m/44'/637'/0'/0'/0'，需启用默认开启的 `mnemonic` 功能）
+let derived = SlhDsaSha2128sAccount::from_mnemonic(&phrase, 0)?;
+
 // 混合 Ed25519 + SLH-DSA-SHA2-128s MultiKey 账户
 let hybrid = MultiKeyAccount::new(
     vec![
@@ -116,6 +119,8 @@ let hybrid = MultiKeyAccount::new(
 )?;
 ```
 
-<Aside type="caution" title="暂不支持助记词派生">
-  在派生标准最终确定之前，**暂不支持**对 SLH-DSA-SHA2-128s 进行 BIP-39 助记词 / HD 密钥派生。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+如需自定义全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`），可使用 `Mnemonic::derive_slh_dsa_sha2_128s_key_at_path(&path)` 或 `DerivationPath::aptos_slh_dsa_sha2_128s(index)`。
+
+<Aside type="note">
+  SLH-DSA-SHA2-128s 助记词派生遵循 AIP-137 SLIP-0010（主密钥 `"SLH-DSA-SHA2-128s seed"`），需同时启用 `slh-dsa-sha2-128s` 与 `mnemonic`（默认启用），并强制要求 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）及 BIP-39 英文词表与校验和校验。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
 </Aside>

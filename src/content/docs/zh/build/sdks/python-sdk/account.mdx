@@ -127,8 +127,18 @@ pq_account = Account.generate_slh_dsa_sha2_128s()
 # 从 48 字节十六进制或 AIP-80 字符串（"slh-dsa-sha2-128s-priv-0x..."）恢复
 pq_key = SlhDsaSha2128sPrivateKey.from_str("slh-dsa-sha2-128s-priv-0x...")
 restored = Account.from_private_key(pq_key)
+
+# 从 BIP-39 英文助记词派生（aptos-sdk 0.13.1+ / aptos_sdk.v2 0.2.1+）
+derived_pq = Account.from_mnemonic(phrase, slh_dsa_sha2_128s=True)
+derived_pq_1 = Account.from_mnemonic(
+    phrase,
+    path="m/44'/637'/0'/0'/1'",
+    slh_dsa_sha2_128s=True,
+)
 ```
 
-<Aside type="caution" title="暂不支持助记词派生">
-  在派生标准最终确定之前，**暂不支持**通过 `Account.from_mnemonic(...)` 对 SLH-DSA-SHA2-128s 进行 BIP-39 助记词 / HD 密钥派生。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+也可直接调用 `SlhDsaSha2128sPrivateKey.from_derivation_path(path, phrase)` 派生私钥。
+
+<Aside type="note">
+  SLH-DSA-SHA2-128s 助记词派生仅在 `aptos_sdk.v2`（`aptos-sdk` `0.13.1+` 内置 `0.2.1+`，不包含旧版 `aptos_sdk` v1）中提供，遵循 AIP-137 SLIP-0010（主密钥 `"SLH-DSA-SHA2-128s seed"`），要求严格的 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
 </Aside>

@@ -130,6 +130,21 @@ const restoredKey = new SlhDsaSha2128sPrivateKey(aip80Key, true);
 const restoredAccount = Account.fromPrivateKey({ privateKey: restoredKey });
 ```
 
-<Aside type="caution" title="暂不支持助记词派生">
-  在派生标准最终确定之前，**暂不支持**通过 `Account.fromDerivationPath()` 对 `SigningSchemeInput.SlhDsaSha2128s` 进行 BIP-39 助记词 / HD 密钥派生（调用将抛出错误）。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+从 `@aptos-labs/ts-sdk` `8.0.1` 起，您还可以使用硬化 SLIP-0010 / BIP-44 路径（`m/44'/637'/a'/c'/i'`，主 HMAC 密钥 `"SLH-DSA-SHA2-128s seed"`）从 BIP-39 英文助记词派生 SLH-DSA-SHA2-128s 账户：
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+const derivedPqAccount = Account.fromDerivationPath({
+  path: "m/44'/637'/0'/0'/0'",
+  mnemonic,
+  scheme: SigningSchemeInput.SlhDsaSha2128s,
+});
+```
+
+也可直接调用 `SlhDsaSha2128sPrivateKey.fromDerivationPath(path, mnemonic)` 派生私钥。调用 `Account.fromDerivationPath` 前必须先导入 `@aptos-labs/ts-sdk/slh-dsa-sha2-128s`，以注册该方案处理器及 BIP-39 英文词表。
+
+<Aside type="note">
+  SLH-DSA-SHA2-128s 派生要求严格的 5 段全硬化路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
 </Aside>

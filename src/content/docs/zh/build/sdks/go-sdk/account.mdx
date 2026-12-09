@@ -159,6 +159,16 @@ restored, err := aptos.NewAccountFromSigner(singleSigner)
 if err != nil {
 	panic("Failed to derive PQ account:" + err.Error())
 }
+
+// 从 BIP-39 英文助记词派生（默认路径 m/44'/637'/0'/0'/0'）
+derived, err := aptos.NewSlhDsaSha2128sAccountFromMnemonic(mnemonic)
+if err != nil {
+	panic("Failed to derive PQ account from mnemonic:" + err.Error())
+}
+derivedCustom, err := aptos.NewSlhDsaSha2128sAccountFromDerivationPath(mnemonic, "m/44'/637'/0'/0'/1'")
+if err != nil {
+	panic("Failed to derive PQ account from path:" + err.Error())
+}
 ```
 
 ### Go SDK v2（`v2.4.0+`）
@@ -177,8 +187,18 @@ restored, err := account.FromAIP80("slh-dsa-sha2-128s-priv-0x...")
 if err != nil {
 	panic("Failed to restore PQ account:" + err.Error())
 }
+
+// 从 BIP-39 英文助记词派生（默认路径 m/44'/637'/0'/0'/0'）
+derived, err := account.FromSlhDsaSha2128sMnemonic(mnemonic)
+if err != nil {
+	panic("Failed to derive PQ account from mnemonic:" + err.Error())
+}
+derivedCustom, err := account.FromSlhDsaSha2128sDerivationPath(mnemonic, "m/44'/637'/0'/0'/1'")
+if err != nil {
+	panic("Failed to derive PQ account from path:" + err.Error())
+}
 ```
 
-<Aside type="caution" title="暂不支持助记词派生">
-  在派生标准最终确定之前，**暂不支持**对 SLH-DSA-SHA2-128s 进行 BIP-39 助记词 / HD 密钥派生。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+<Aside type="note">
+  SLH-DSA-SHA2-128s 助记词派生遵循 AIP-137 SLIP-0010（主密钥 `"SLH-DSA-SHA2-128s seed"`），要求严格的 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。在 Go SDK v2 中，仅 `DerivationConfig.Passphrase` 适用于 SLH-DSA-SHA2-128s 派生。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
 </Aside>

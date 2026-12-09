@@ -31,13 +31,13 @@ It provides account management (Ed25519, post-quantum SLH-DSA-SHA2-128s, MultiEd
 - **Android:** API level 26+ with Android Gradle Plugin 8.0+ and Java 17 core library desugaring
 - **Build tool:** Maven 3.6+ or Gradle 8+
 
-<Aside type="note" title="Japtos 2.0.0 license and release highlights">
-  Starting with `2.0.0`, Japtos adds post-quantum **SLH-DSA-SHA2-128s (AIP-137)** support via BouncyCastle FIPS 205, fixes BCS encoding for `Transaction.toBcsBytes()`, `u128`/`u256` little-endian serialization, and `MultiEd25519`/`MultiKey` authentication key derivation, and transitions from Apache 2.0 to the [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE) (which automatically converts each released version to Apache 2.0 four years after publication).
+<Aside type="note" title="Japtos 2.0.x license and release highlights">
+  Starting with `2.0.0`, Japtos adds post-quantum **SLH-DSA-SHA2-128s (AIP-137)** support via BouncyCastle FIPS 205 (`2.0.1` adds hardened SLIP-0010 / BIP-44 mnemonic derivation for SLH-DSA-SHA2-128s), fixes BCS encoding for `Transaction.toBcsBytes()`, `u128`/`u256` little-endian serialization, and `MultiEd25519`/`MultiKey` authentication key derivation, and transitions from Apache 2.0 to the [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE) (which automatically converts each released version to Apache 2.0 four years after publication).
 </Aside>
 
 ## Installation
 
-Add `io.github.aptos-labs:japtos:2.0.0` from [Maven Central](https://central.sonatype.com/artifact/io.github.aptos-labs/japtos):
+Add `io.github.aptos-labs:japtos:2.0.1` from [Maven Central](https://central.sonatype.com/artifact/io.github.aptos-labs/japtos):
 
 <Tabs>
   <TabItem label="Maven">
@@ -45,7 +45,7 @@ Add `io.github.aptos-labs:japtos:2.0.0` from [Maven Central](https://central.son
     <dependency>
       <groupId>io.github.aptos-labs</groupId>
       <artifactId>japtos</artifactId>
-      <version>2.0.0</version>
+      <version>2.0.1</version>
     </dependency>
     ```
   </TabItem>
@@ -53,7 +53,7 @@ Add `io.github.aptos-labs:japtos:2.0.0` from [Maven Central](https://central.son
   <TabItem label="Gradle (Kotlin DSL)">
     ```kotlin filename="build.gradle.kts"
     dependencies {
-        implementation("io.github.aptos-labs:japtos:2.0.0")
+        implementation("io.github.aptos-labs:japtos:2.0.1")
     }
     ```
   </TabItem>
@@ -61,7 +61,7 @@ Add `io.github.aptos-labs:japtos:2.0.0` from [Maven Central](https://central.son
   <TabItem label="Gradle (Groovy DSL)">
     ```groovy filename="build.gradle"
     dependencies {
-        implementation 'io.github.aptos-labs:japtos:2.0.0'
+        implementation 'io.github.aptos-labs:japtos:2.0.1'
     }
     ```
   </TabItem>
@@ -176,10 +176,18 @@ Account sameScheme = Account.generate(Account.SigningScheme.SLH_DSA_SHA2_128S);
 String aip80Key = pqAccount.getPrivateKeyHex();
 SlhDsaSha2128sPrivateKey key = SlhDsaSha2128sPrivateKey.fromHex(aip80Key, true);
 SlhDsaSha2128sAccount imported = SlhDsaSha2128sAccount.fromPrivateKey(key);
+
+// Derive from a BIP-39 English mnemonic (Japtos 2.0.1+, strict hardened path m/44'/637'/a'/c'/i')
+SlhDsaSha2128sAccount derived = SlhDsaSha2128sAccount.createFromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic);
+Account derivedViaFactory = Account.fromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic, Account.SigningScheme.SLH_DSA_SHA2_128S);
 ```
 
-<Aside type="caution" title="Mnemonic derivation not yet supported">
-  BIP-39 mnemonic / HD key derivation for `SLH-DSA-SHA2-128s` is **not supported yet** while the derivation standard is being finalized. Generate keys directly with `SlhDsaSha2128sAccount.create()` and store the 48-byte AIP-80 private key securely. On-chain transaction verification for SLH-DSA-SHA2-128s is also feature-flag gated and only accepted on networks where the feature is enabled.
+You can also derive a key directly via `SlhDsaSha2128sPrivateKey.fromDerivationPath(path, mnemonic)`.
+
+<Aside type="note">
+  In Japtos `2.0.1+`, SLH-DSA-SHA2-128s mnemonic derivation follows AIP-137 SLIP-0010 (`"SLH-DSA-SHA2-128s seed"`), requiring a strict 5-segment hardened Aptos path (`m/44'/637'/a'/c'/i'`) and BIP-39 English wordlist and checksum validation. On-chain transaction verification for SLH-DSA-SHA2-128s is also gated by Aptos feature flag `107` and only accepted on networks where that feature is enabled.
 </Aside>
 
 ## Android Integration Notes

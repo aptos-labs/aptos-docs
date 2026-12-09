@@ -272,6 +272,12 @@ export const sidebar = [
               }),
             ],
           }),
+          {
+            label: "Java SDK",
+            translations: { zh: "Java SDK" },
+            link: "build/sdks/java-sdk",
+            badge: { text: "NEW", variant: "tip" },
+          },
           group("build.group.sdks.wallet-adapter", {
             collapsed: true,
             items: [

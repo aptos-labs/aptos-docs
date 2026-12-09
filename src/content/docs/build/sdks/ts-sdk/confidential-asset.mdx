@@ -17,6 +17,10 @@ For how confidential transfers compare with ordinary payments on latency and fee
 
 <PackageTabs type="add" pkg="@aptos-labs/ts-sdk @aptos-labs/confidential-asset" pkgManagers={['npm', 'yarn', 'pnpm']} />
 
+<Aside type="note">
+  `@aptos-labs/confidential-asset` `2.4.0+` supports both `@aptos-labs/ts-sdk` `^7.3.0` and `^8.0.0`.
+</Aside>
+
 The package depends on `@aptos-labs/confidential-asset-bindings` for cryptographic operations
 (Bulletproof range proofs and discrete-log decryption). The WASM binary is loaded on demand:
 
@@ -74,7 +78,14 @@ const dkHex = dk.toString();
 
 // Restore from a saved hex string
 const restoredDk = new TwistedEd25519PrivateKey(dkHex);
+
+// Or derive deterministically from a wallet signature (no separate backup needed)
+const message = TwistedEd25519PrivateKey.getDecryptionKeySigningMessage(Network.MAINNET);
+const signature = account.sign(message);
+const derivedDk = TwistedEd25519PrivateKey.fromSignature(signature);
 ```
+
+For [Keyless](/build/guides/aptos-keyless) accounts, you can also derive a deterministic decryption key with `TwistedEd25519PrivateKey.fromPepperBase(pepperBase)`.
 
 <Aside type="caution">
   The decryption key is the only way to decrypt the user's balance and generate spend proofs.
@@ -368,4 +379,4 @@ the new DK and verify it can decrypt the balance before discarding the old one.
 
 - [Confidential Asset Smart Contract Reference](/build/smart-contracts/confidential-asset)
 - [WASM Bindings source](https://github.com/aptos-labs/confidential-asset-bindings)
-- [SDK source](https://github.com/aptos-labs/aptos-ts-sdk/tree/main/confidential-asset)
+- [SDK source](https://github.com/aptos-labs/aptos-ts-sdk/tree/main/packages/confidential-asset)

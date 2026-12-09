@@ -5,11 +5,14 @@ sidebar:
   label: "账户"
 ---
 
+import { Aside } from '@astrojs/starlight/components';
+
 Go SDK 提供多种生成账户凭据的方式，可使用：
 
 - `aptos.NewEd25519Account()`
 - `aptos.NewSecp256k1Account()`
 - `aptos.NewEd25519SingleSenderAccount()`
+- `aptos.NewSlhDsaSha2128sAccount()`（后量子 SLH-DSA-SHA2-128s，`v1.15.0+`）
 - `aptos.NewAccountFromSigner()`
 - `aptos.NewEd25519AccountFromMnemonic()`
 - `aptos.NewEd25519AccountFromDerivationPath()`
@@ -127,3 +130,55 @@ if err != nil {
   panic("Failed to derive account:" + err.Error())
 }
 ```
+
+## 后量子账户（SLH-DSA-SHA2-128s）
+
+从 `v1.15.0`（v1）和 `v2.4.0`（v2）起，Go SDK 支持用于 SingleKey 和 MultiKey 签名的后量子 **SLH-DSA-SHA2-128s**（[AIP-137](/zh/network/blockchain/accounts#后量子-slh-dsa-sha2-128saip-137)，FIPS 205）账户。
+
+### Go SDK v1（`v1.15.0+`）
+
+```go
+import (
+	"github.com/aptos-labs/aptos-go-sdk"
+	"github.com/aptos-labs/aptos-go-sdk/crypto"
+)
+
+// 生成新的 SLH-DSA-SHA2-128s 账户
+pqAccount, err := aptos.NewSlhDsaSha2128sAccount()
+if err != nil {
+	panic("Failed to create PQ account:" + err.Error())
+}
+
+// 从 48 字节十六进制或 AIP-80 私钥（"slh-dsa-sha2-128s-priv-0x..."）恢复
+privateKey := &crypto.SlhDsaSha2128sPrivateKey{}
+if err := privateKey.FromHex(aip80OrHex); err != nil {
+	panic("Failed to parse PQ private key:" + err.Error())
+}
+singleSigner := crypto.NewSingleSigner(privateKey)
+restored, err := aptos.NewAccountFromSigner(singleSigner)
+if err != nil {
+	panic("Failed to derive PQ account:" + err.Error())
+}
+```
+
+### Go SDK v2（`v2.4.0+`）
+
+```go
+import "github.com/aptos-labs/aptos-go-sdk/v2/account"
+
+// 生成新的 SLH-DSA-SHA2-128s 账户
+pqAccount, err := account.NewSlhDsaSha2128s()
+if err != nil {
+	panic("Failed to create PQ account:" + err.Error())
+}
+
+// 从 AIP-80 字符串（"slh-dsa-sha2-128s-priv-0x..."）或原始 48 字节私钥恢复
+restored, err := account.FromAIP80("slh-dsa-sha2-128s-priv-0x...")
+if err != nil {
+	panic("Failed to restore PQ account:" + err.Error())
+}
+```
+
+<Aside type="caution" title="暂不支持助记词派生">
+  在派生标准最终确定之前，**暂不支持**对 SLH-DSA-SHA2-128s 进行 BIP-39 助记词 / HD 密钥派生。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+</Aside>

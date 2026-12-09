@@ -1,14 +1,17 @@
 ---
 title: "Rust SDK：创建和管理账户"
-description: "了解如何使用 Rust SDK 通过 Ed25519、Secp256k1 和助记词派生生成、注资和管理 Aptos 账户"
+description: "了解如何使用 Rust SDK 通过 Ed25519、Secp256k1、SLH-DSA-SHA2-128s 和助记词派生生成、注资和管理 Aptos 账户"
 sidebar:
   label: "账户"
 ---
+
+import { Aside } from '@astrojs/starlight/components';
 
 Rust SDK 提供多种生成账户凭据的方式，可使用：
 
 - `Ed25519Account::generate()`
 - `Secp256k1Account::generate()`
+- `SlhDsaSha2128sAccount::generate()`（需启用 `slh-dsa-sha2-128s` 功能标志）
 - `Ed25519Account::from_private_key_hex(...)`
 - `Ed25519Account::from_mnemonic(...)`
 
@@ -81,3 +84,38 @@ let multi_key = MultiKeyAccount::new(
     2, // threshold
 )?;
 ```
+
+## 后量子账户（SLH-DSA-SHA2-128s）
+
+从 `aptos-sdk` `0.9.0` 起，可在 `Cargo.toml` 中启用 `slh-dsa-sha2-128s` 功能标志以创建和恢复后量子 **SLH-DSA-SHA2-128s**（[AIP-137](/zh/network/blockchain/accounts#后量子-slh-dsa-sha2-128saip-137)，FIPS 205）账户：
+
+```toml filename="Cargo.toml"
+[dependencies]
+aptos-sdk = { version = "0.9", features = ["slh-dsa-sha2-128s"] }
+```
+
+生成或恢复 `SlhDsaSha2128sAccount`，或在 `MultiKeyAccount` 中组合使用：
+
+```rust
+use aptos_sdk::account::{AnyPrivateKey, MultiKeyAccount, SlhDsaSha2128sAccount};
+use aptos_sdk::crypto::{Ed25519PrivateKey, SlhDsaSha2128sPrivateKey};
+
+// 生成新的 SLH-DSA-SHA2-128s 账户
+let pq_account = SlhDsaSha2128sAccount::generate();
+
+// 从 48 字节十六进制或 AIP-80 字符串（"slh-dsa-sha2-128s-priv-0x..."）恢复
+let restored = SlhDsaSha2128sAccount::from_private_key_hex(&aip80_or_hex)?;
+
+// 混合 Ed25519 + SLH-DSA-SHA2-128s MultiKey 账户
+let hybrid = MultiKeyAccount::new(
+    vec![
+        AnyPrivateKey::ed25519(Ed25519PrivateKey::generate()),
+        AnyPrivateKey::slh_dsa_sha2_128s(SlhDsaSha2128sPrivateKey::generate()),
+    ],
+    2,
+)?;
+```
+
+<Aside type="caution" title="暂不支持助记词派生">
+  在派生标准最终确定之前，**暂不支持**对 SLH-DSA-SHA2-128s 进行 BIP-39 助记词 / HD 密钥派生。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+</Aside>

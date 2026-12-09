@@ -103,3 +103,35 @@ const account = Account.fromDerivationPath({
   scheme: SigningSchemeInput.Secp256k1Ecdsa,
 });
 ```
+
+## Post-Quantum Accounts (SLH-DSA-SHA2-128s)
+
+Starting in `@aptos-labs/ts-sdk` `8.0.0`, you can create and restore post-quantum **SLH-DSA-SHA2-128s** ([AIP-137](/network/blockchain/accounts#post-quantum-slh-dsa-sha2-128s-aip-137), FIPS 205) accounts. Post-quantum crypto is isolated under the opt-in `@aptos-labs/ts-sdk/slh-dsa-sha2-128s` subpath so bundlers only include `@noble/post-quantum` when you import it.
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// Generate a new SLH-DSA-SHA2-128s account
+const pqAccount = Account.generate({ scheme: SigningSchemeInput.SlhDsaSha2128s });
+```
+
+You can also construct or restore keys directly using `SlhDsaSha2128sPrivateKey` and AIP-80 encoding (`slh-dsa-sha2-128s-priv-0x...`):
+
+```typescript
+import { Account } from "@aptos-labs/ts-sdk";
+import { SlhDsaSha2128sPrivateKey } from "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// Generate a private key and derive the Account
+const privateKey = SlhDsaSha2128sPrivateKey.generate();
+const account = Account.fromPrivateKey({ privateKey });
+
+// Export and restore from an AIP-80 string ("slh-dsa-sha2-128s-priv-0x...")
+const aip80Key = privateKey.toAIP80String();
+const restoredKey = new SlhDsaSha2128sPrivateKey(aip80Key, true);
+const restoredAccount = Account.fromPrivateKey({ privateKey: restoredKey });
+```
+
+<Aside type="caution" title="Mnemonic derivation not yet supported">
+  BIP-39 mnemonic / HD derivation via `Account.fromDerivationPath()` is **not supported yet** for `SigningSchemeInput.SlhDsaSha2128s` while the derivation standard is finalized — calling it throws an error. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
+</Aside>

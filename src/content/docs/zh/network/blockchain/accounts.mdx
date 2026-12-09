@@ -20,7 +20,7 @@ Aptos 账户提供大多数其他网络没有的能力：
 
 Aptos 上有三类账户：
 
-- _标准账户_ — 由公钥/私钥对控制的地址。该密钥对可以是 Ed25519、Secp256k1、[Keyless](/zh/build/guides/aptos-keyless)、WebAuthn 或 k-of-n 组合。
+- _标准账户_ — 由公钥/私钥对控制的地址。该密钥对可以是 Ed25519、Secp256k1、[Keyless](/zh/build/guides/aptos-keyless)、WebAuthn、后量子 [SLH-DSA-SHA2-128s](#后量子-slh-dsa-sha2-128saip-137) 或 k-of-n 组合。
 - [_资源账户_](/zh/build/smart-contracts/resource-accounts) — 没有交互式私钥的自主账户，用于存储资源或发布模块。
 - [_对象_](/zh/build/smart-contracts/objects) — 将资源组合为一个实体的专用地址。
 
@@ -75,7 +75,7 @@ Aptos区块链支持以下认证方案：
 
 1. [Ed25519](https://ed25519.cr.yp.to/)
 2. [Secp256k1 ECDSA](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-049-secp256k1-ecdsa-for-transaction-authentication.md)
-3. [K-of-N多重签名](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md)
+3. [通用 SingleKey 与 K-of-N MultiKey 账户](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md)（Ed25519、Secp256k1、WebAuthn Secp256r1、Keyless、FederatedKeyless 以及后量子 SLH-DSA-SHA2-128s）
 4. 专用的、现在已遗留的MultiEd25519方案
 
 <Aside type="note">
@@ -111,14 +111,16 @@ Aptos区块链支持以下认证方案：
 
 ### 通用认证
 
-通用认证支持Ed25519和Secp256k1 ECDSA。与之前的认证方案一样，这些方案包含方案值，单密钥和多密钥分别为`0x02`和`0x03`，但每个密钥都包含一个前缀值来指示其密钥类型：
+通用认证以统一格式支持多种签名方案。与之前的认证方案一样，这些方案包含方案值，单密钥和多密钥分别为 `0x02` 和 `0x03`，且每个公钥都包含一个前缀字节（`AnyPublicKey` 变体）来指示其密钥类型：
 
-| 密钥类型                      | 前缀字节   |
-| ------------------------- | ------ |
-| Ed25519通用方案               | `0x00` |
-| Secp256k1Ecdsa通用方案        | `0x01` |
-| Secp256r1Ecdsa WebAuthn方案 | `0x02` |
-| 无密钥                       | `0x03` |
+| 密钥类型                       | 前缀字节   |
+| -------------------------- | ------ |
+| Ed25519 通用方案               | `0x00` |
+| Secp256k1Ecdsa 通用方案        | `0x01` |
+| Secp256r1Ecdsa WebAuthn 方案 | `0x02` |
+| Keyless（无密钥）               | `0x03` |
+| FederatedKeyless（联邦无密钥）    | `0x04` |
+| SLH-DSA-SHA2-128s（AIP-137） | `0x05` |
 
 对于使用公钥`pubkey`的单密钥Secp256k1 ECDSA账户，认证密钥将如下派生：
 
@@ -143,6 +145,19 @@ auth_key = sha3-256(0x02 | 0x01 | pubkey_0 | 0x00 | pubkey_1 | 0x01 | 0x03)
 - 倒数第二个条目`0x01`代表作为单字节的所需签名数量；
 - 最后一个条目`0x03`代表认证方案。
 
+#### 后量子 SLH-DSA-SHA2-128s（AIP-137）
+
+Aptos 支持使用 **SLH-DSA-SHA2-128s**（[FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)，AIP-137）进行后量子交易认证。它是一种无状态基于哈希的数字签名方案，旨在抵御量子计算攻击：
+
+- **密钥与签名大小**：48 字节序列化私钥（三段 16 字节种子 `SK.seed || SK.prf || PK.seed`，对应 64 字节完整 FIPS 205 密钥）、32 字节公钥（`PK.seed || PK.root`）和 7,856 字节签名。
+- **线上变体**：使用通用 SingleKey（`0x02`）或 MultiKey（`0x03`）认证，对应 `AnyPublicKey` 变体 `0x05` 和 `AnySignature` 变体 `0x04`。
+- **AIP-80 私钥前缀**：`slh-dsa-sha2-128s-priv-`。
+- **受功能标志控制**：SLH-DSA-SHA2-128s 交易的链上验签受 Aptos 链上功能标志（功能标志 `107`）控制，仅在启用了该功能的网络上生效。
+
+<Aside type="caution" title="暂不支持助记词派生">
+  在派生标准最终确定之前，**暂不支持**对 SLH-DSA-SHA2-128s 进行 BIP-39 助记词 / HD 密钥派生。请直接通过 [Aptos SDK](/zh/build/sdks) 生成密钥，并妥善保管 AIP-80 编码的私钥。
+</Aside>
+
 ## 轮换密钥
 
 Aptos上的账户具有轮换密钥的能力，这样潜在泄露的密钥就不能用于访问账户。可以通过`account::rotate_authentication_key`函数轮换密钥。
@@ -162,7 +177,7 @@ Aptos上的账户具有轮换密钥的能力，这样潜在泄露的密钥就不
 
 交易的发送者由签名者表示。当Move模块中的函数将`signer`作为参数时，Aptos Move VM将签署交易的账户身份转换为Move模块入口点中的签名者。请参阅下面带有`signer`的Move示例代码，在`initialize`和`withdraw`函数中。当函数中未指定`signer`时，例如下面的`deposit`函数，则不会为此函数提供基于签名者的访问控制：
 
-```move filename="coin.move" /account: &signer/
+```move filename="coin.move" /account: \&signer/
 module Test::Coin {
   struct Coin has key { amount: u64 }
 

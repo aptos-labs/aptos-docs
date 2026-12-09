@@ -1,0 +1,214 @@
+---
+title: "Java SDK (Japtos)"
+description: "Official pure-Java Aptos SDK (Japtos) for Java 17+ and Android (API 26+) with Ed25519, post-quantum SLH-DSA-SHA2-128s, multi-key accounts, BCS serialization, and gas-sponsored transactions"
+sidebar:
+  label: "Java SDK"
+---
+
+import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/components';
+
+<div className="flex gap-2 mt-6 flex-wrap">
+  <a target="_blank" href="https://github.com/aptos-labs/japtos">
+    ![Github Repo Stars](https://img.shields.io/github/stars/aptos-labs/japtos)
+  </a>
+
+  <a target="_blank" href="https://central.sonatype.com/artifact/io.github.aptos-labs/japtos">
+    ![Maven Central](https://img.shields.io/maven-central/v/io.github.aptos-labs/japtos.svg?label=Maven%20Central)
+  </a>
+
+  <a target="_blank" href="https://javadoc.io/doc/io.github.aptos-labs/japtos">
+    ![Javadoc](https://javadoc.io/badge2/io.github.aptos-labs/japtos/javadoc.svg)
+  </a>
+</div>
+
+[Japtos](https://github.com/aptos-labs/japtos) is the official pure-Java SDK for building on the Aptos blockchain. Because it has no JVM-only runtime dependencies, the same artifact (`io.github.aptos-labs:japtos`) runs on **Java 17+** servers and on **Android (API 26+)**.
+
+It provides account management (Ed25519, post-quantum SLH-DSA-SHA2-128s, MultiEd25519, and MultiKey), BIP-39/BIP-44 hierarchical deterministic wallets, BCS serialization, a fullnode REST client, Move `Option` helpers, and gas-sponsored (fee payer) transactions.
+
+## Requirements
+
+- **JVM:** Java 17+ (`maven.compiler.release=17`)
+- **Android:** API level 26+ with Android Gradle Plugin 8.0+ and Java 17 core library desugaring
+- **Build tool:** Maven 3.6+ or Gradle 8+
+
+<Aside type="note" title="Japtos 2.0.x license and release highlights">
+  Starting with `2.0.0`, Japtos adds post-quantum **SLH-DSA-SHA2-128s (AIP-137)** support via BouncyCastle FIPS 205 (`2.0.1` adds hardened SLIP-0010 / BIP-44 mnemonic derivation for SLH-DSA-SHA2-128s), fixes BCS encoding for `Transaction.toBcsBytes()`, `u128`/`u256` little-endian serialization, and `MultiEd25519`/`MultiKey` authentication key derivation, and transitions from Apache 2.0 to the [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE) (which automatically converts each released version to Apache 2.0 four years after publication).
+</Aside>
+
+## Installation
+
+Add `io.github.aptos-labs:japtos:2.0.1` from [Maven Central](https://central.sonatype.com/artifact/io.github.aptos-labs/japtos):
+
+<Tabs>
+  <TabItem label="Maven">
+    ```xml filename="pom.xml"
+    <dependency>
+      <groupId>io.github.aptos-labs</groupId>
+      <artifactId>japtos</artifactId>
+      <version>2.0.1</version>
+    </dependency>
+    ```
+  </TabItem>
+
+  <TabItem label="Gradle (Kotlin DSL)">
+    ```kotlin filename="build.gradle.kts"
+    dependencies {
+        implementation("io.github.aptos-labs:japtos:2.0.1")
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Gradle (Groovy DSL)">
+    ```groovy filename="build.gradle"
+    dependencies {
+        implementation 'io.github.aptos-labs:japtos:2.0.1'
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Quick Start
+
+### Connect to a network
+
+```java
+import com.aptoslabs.japtos.api.AptosConfig;
+import com.aptoslabs.japtos.client.AptosClient;
+
+// Supported presets: MAINNET, TESTNET, DEVNET, LOCALNET
+AptosConfig config = AptosConfig.builder()
+        .network(AptosConfig.Network.DEVNET)
+        .build();
+
+AptosClient client = new AptosClient(config);
+```
+
+### Generate or import an Ed25519 account
+
+```java
+import com.aptoslabs.japtos.account.Ed25519Account;
+import com.aptoslabs.japtos.core.crypto.Ed25519PrivateKey;
+
+// Generate a new Ed25519 account
+Ed25519Account account = Ed25519Account.generate();
+System.out.println("Address: " + account.getAccountAddress());
+
+// Or import from an existing private key hex string
+Ed25519PrivateKey privateKey = Ed25519PrivateKey.fromHex("your_private_key_hex");
+Ed25519Account restored = Ed25519Account.fromPrivateKey(privateKey);
+```
+
+You can also derive Ed25519 accounts from a BIP-39 mnemonic using Aptos BIP-44 coin type `637`:
+
+```java
+import com.aptoslabs.japtos.account.Account;
+import com.aptoslabs.japtos.account.Ed25519Account;
+
+String mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+Ed25519Account hdAccount = Account.fromDerivationPath("m/44'/637'/0'/0'/0'", mnemonic);
+```
+
+### Build, sign, and submit a transaction
+
+```java
+import com.aptoslabs.japtos.client.dto.PendingTransaction;
+import com.aptoslabs.japtos.client.dto.Transaction;
+import com.aptoslabs.japtos.core.AccountAddress;
+import com.aptoslabs.japtos.transaction.RawTransaction;
+import com.aptoslabs.japtos.transaction.SignedTransaction;
+import com.aptoslabs.japtos.types.EntryFunctionPayload;
+import com.aptoslabs.japtos.types.Identifier;
+import com.aptoslabs.japtos.types.ModuleId;
+import com.aptoslabs.japtos.types.StructTag;
+import com.aptoslabs.japtos.types.TransactionArgument;
+import com.aptoslabs.japtos.types.TransactionPayload;
+import com.aptoslabs.japtos.types.TypeTag;
+import java.util.Arrays;
+
+AccountAddress aptosFramework = AccountAddress.fromHex(
+        "0x0000000000000000000000000000000000000000000000000000000000000001");
+
+TransactionPayload payload = new EntryFunctionPayload(
+        new ModuleId(aptosFramework, new Identifier("coin")),
+        new Identifier("transfer"),
+        Arrays.asList(new TypeTag.Struct(new StructTag(
+                aptosFramework,
+                new Identifier("aptos_coin"),
+                new Identifier("AptosCoin"),
+                Arrays.asList()))),
+        Arrays.asList(
+                new TransactionArgument.AccountAddress(recipientAddress),
+                new TransactionArgument.U64(1_000_000L))); // 0.01 APT in octas
+
+RawTransaction rawTx = new RawTransaction(
+        account.getAccountAddress(),
+        sequenceNumber,
+        payload,
+        1_000_000L,
+        100L,
+        System.currentTimeMillis() / 1000 + 3600,
+        chainId);
+
+SignedTransaction signedTx = new SignedTransaction(
+        rawTx, account.signTransactionWithAuthenticator(rawTx));
+
+PendingTransaction pendingTx = client.submitTransaction(signedTx);
+Transaction committedTx = client.waitForTransaction(pendingTx.getHash());
+System.out.println("Success: " + committedTx.isSuccess());
+```
+
+## Post-Quantum SLH-DSA-SHA2-128s Accounts (AIP-137)
+
+Japtos `2.0.0+` supports post-quantum **SLH-DSA-SHA2-128s** ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final), AIP-137) accounts backed by BouncyCastle. Each key uses a 48-byte three-seed private key, a 32-byte public key (`AnyPublicKey` variant `5`), and produces 7,856-byte signatures (`AnySignature` variant `4`) wrapped in a `SingleKeyAuthenticator`.
+
+```java
+import com.aptoslabs.japtos.account.Account;
+import com.aptoslabs.japtos.account.SlhDsaSha2128sAccount;
+import com.aptoslabs.japtos.core.crypto.SlhDsaSha2128sPrivateKey;
+
+// Generate a new SLH-DSA-SHA2-128s account
+SlhDsaSha2128sAccount pqAccount = SlhDsaSha2128sAccount.create();
+
+// Or via the scheme-aware factory
+Account sameScheme = Account.generate(Account.SigningScheme.SLH_DSA_SHA2_128S);
+
+// Export and re-import using AIP-80 format ("slh-dsa-sha2-128s-priv-0x...")
+String aip80Key = pqAccount.getPrivateKeyHex();
+SlhDsaSha2128sPrivateKey key = SlhDsaSha2128sPrivateKey.fromHex(aip80Key, true);
+SlhDsaSha2128sAccount imported = SlhDsaSha2128sAccount.fromPrivateKey(key);
+
+// Derive from a BIP-39 English mnemonic (Japtos 2.0.1+, strict hardened path m/44'/637'/a'/c'/i')
+SlhDsaSha2128sAccount derived = SlhDsaSha2128sAccount.createFromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic);
+Account derivedViaFactory = Account.fromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic, Account.SigningScheme.SLH_DSA_SHA2_128S);
+```
+
+You can also derive a key directly via `SlhDsaSha2128sPrivateKey.fromDerivationPath(path, mnemonic)`.
+
+<Aside type="note">
+  In Japtos `2.0.1+`, SLH-DSA-SHA2-128s mnemonic derivation follows AIP-137 SLIP-0010 (`"SLH-DSA-SHA2-128s seed"`), requiring a strict 5-segment hardened Aptos path (`m/44'/637'/a'/c'/i'`) and BIP-39 English wordlist and checksum validation. On-chain transaction verification for SLH-DSA-SHA2-128s is also gated by Aptos feature flag `107` and only accepted on networks where that feature is enabled.
+</Aside>
+
+## Android Integration Notes
+
+When targeting Android (API 26+):
+
+1. Enable Java 17 compatibility and core library desugaring (`isCoreLibraryDesugaringEnabled = true` with `com.android.tools:desugar_jdk_libs`).
+2. Register the full BouncyCastle `jdk18on` provider at app startup (`Security.removeProvider("BC"); Security.insertProviderAt(new BouncyCastleProvider(), 1);`) so Android's stripped-down bundled provider does not shadow it.
+3. Exclude duplicate BouncyCastle `META-INF` files in `android.packaging.resources.excludes`.
+4. Invoke `AptosClient` methods off the main/UI thread (for example, on `Dispatchers.IO` or an `ExecutorService`).
+
+See the [Android Support section of the Japtos README](https://github.com/aptos-labs/japtos#android-support) for full Gradle and ProGuard/R8 configuration snippets.
+
+## Resources
+
+<CardGrid>
+  <LinkCard href="https://github.com/aptos-labs/japtos" title="Japtos Repository" description="Source code, Android guide, MultiKey, and Gas Station examples" target="_blank" />
+
+  <LinkCard href="https://central.sonatype.com/artifact/io.github.aptos-labs/japtos" title="Maven Central" description="Published io.github.aptos-labs:japtos artifacts" target="_blank" />
+
+  <LinkCard href="https://javadoc.io/doc/io.github.aptos-labs/japtos" title="Javadoc API Reference" description="Complete generated API documentation" target="_blank" />
+
+  <LinkCard href="/network/blockchain/accounts" title="Aptos Accounts" description="Authentication schemes, SingleKey, MultiKey, and post-quantum SLH-DSA-SHA2-128s" />
+</CardGrid>

@@ -34,7 +34,7 @@ and on [crates.io](https://crates.io/crates/aptos-sdk). Add it to your
 
 ```toml filename="Cargo.toml"
 [dependencies]
-aptos-sdk = "0.7"
+aptos-sdk = "0.9"
 tokio = { version = "1", features = ["full"] }
 anyhow = "1"
 ```
@@ -57,24 +57,34 @@ SDK does not need git patches or a `.cargo/config.toml` `tokio_unstable` flag.
   live on a single `Aptos` client.
 </Aside>
 
+<Aside type="caution" title="Upgrading to aptos-sdk 0.9.0">
+  `0.9.0` adds opt-in post-quantum [SLH-DSA-SHA2-128s (AIP-137)](/build/sdks/rust-sdk/account#post-quantum-accounts-slh-dsa-sha2-128s) support behind the `slh-dsa-sha2-128s` feature flag and includes breaking enum changes:
+
+  - `AnySignature.variant` and `AnySignature::new(...)` now take the new `AnySignatureVariant` enum instead of `AnyPublicKeyVariant` (because on-chain wire tags diverge: `AnyPublicKeyVariant::SlhDsaSha2128s` is `5`, while `AnySignatureVariant::SlhDsaSha2128s` is `4`).
+  - Both `AnyPublicKeyVariant` and `AnySignatureVariant` are marked `#[non_exhaustive]`, so exhaustive `match` arms require a wildcard `_` branch.
+  - `DerivationPath::from_str` rejects signed path segments such as `+0'`.
+</Aside>
+
 ### Feature flags
 
-| Feature     | Default | Description                                 |
-| ----------- | ------- | ------------------------------------------- |
-| `ed25519`   | Yes     | Ed25519 signature scheme                    |
-| `secp256k1` | Yes     | Secp256k1 ECDSA signatures                  |
-| `secp256r1` | Yes     | Secp256r1 (P-256) ECDSA signatures          |
-| `mnemonic`  | Yes     | BIP-39 mnemonic phrase support              |
-| `indexer`   | Yes     | GraphQL indexer client                      |
-| `faucet`    | Yes     | Faucet integration for testnets             |
-| `bls`       | No      | BLS12-381 signatures                        |
-| `macros`    | No      | Proc macros for type-safe contract bindings |
+| Feature             | Default | Description                                             |
+| ------------------- | ------- | ------------------------------------------------------- |
+| `ed25519`           | Yes     | Ed25519 signature scheme                                |
+| `secp256k1`         | Yes     | Secp256k1 ECDSA signatures                              |
+| `secp256r1`         | Yes     | Secp256r1 (P-256) ECDSA signatures                      |
+| `mnemonic`          | Yes     | BIP-39 mnemonic phrase support                          |
+| `indexer`           | Yes     | GraphQL indexer client                                  |
+| `faucet`            | Yes     | Faucet integration for testnets                         |
+| `bls`               | No      | BLS12-381 signatures                                    |
+| `slh-dsa-sha2-128s` | No      | Post-quantum SLH-DSA-SHA2-128s signatures (AIP-137)     |
+| `macros`            | No      | Proc macros for type-safe contract bindings             |
+| `full`              | No      | All default features plus `bls` and `slh-dsa-sha2-128s` |
 
 Minimal build:
 
 ```toml filename="Cargo.toml"
 [dependencies]
-aptos-sdk = { version = "0.7", default-features = false, features = ["ed25519"] }
+aptos-sdk = { version = "0.9", default-features = false, features = ["ed25519"] }
 ```
 
 ## Examples

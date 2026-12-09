@@ -101,3 +101,50 @@ const account = Account.fromDerivationPath({
   scheme: SigningSchemeInput.Secp256k1Ecdsa,
 });
 ```
+
+## 后量子账户（SLH-DSA-SHA2-128s）
+
+从 `@aptos-labs/ts-sdk` `8.0.0` 开始，您可以创建和恢复后量子 **SLH-DSA-SHA2-128s**（[AIP-137](/zh/network/blockchain/accounts#后量子-slh-dsa-sha2-128saip-137)，FIPS 205）账户。后量子密码学实现隔离在按需导入的子路径 `@aptos-labs/ts-sdk/slh-dsa-sha2-128s` 下，只有显式导入时打包工具才会引入 `@noble/post-quantum`。
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// 生成一个新的 SLH-DSA-SHA2-128s 账户
+const pqAccount = Account.generate({ scheme: SigningSchemeInput.SlhDsaSha2128s });
+```
+
+您也可以使用 `SlhDsaSha2128sPrivateKey` 和 AIP-80 编码（`slh-dsa-sha2-128s-priv-0x...`）直接创建或恢复密钥：
+
+```typescript
+import { Account } from "@aptos-labs/ts-sdk";
+import { SlhDsaSha2128sPrivateKey } from "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// 生成私钥并派生账户
+const privateKey = SlhDsaSha2128sPrivateKey.generate();
+const account = Account.fromPrivateKey({ privateKey });
+
+// 导出并从 AIP-80 字符串恢复（"slh-dsa-sha2-128s-priv-0x..."）
+const aip80Key = privateKey.toAIP80String();
+const restoredKey = new SlhDsaSha2128sPrivateKey(aip80Key, true);
+const restoredAccount = Account.fromPrivateKey({ privateKey: restoredKey });
+```
+
+从 `@aptos-labs/ts-sdk` `8.0.1` 起，您还可以使用硬化 SLIP-0010 / BIP-44 路径（`m/44'/637'/a'/c'/i'`，主 HMAC 密钥 `"SLH-DSA-SHA2-128s seed"`）从 BIP-39 英文助记词派生 SLH-DSA-SHA2-128s 账户：
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+const derivedPqAccount = Account.fromDerivationPath({
+  path: "m/44'/637'/0'/0'/0'",
+  mnemonic,
+  scheme: SigningSchemeInput.SlhDsaSha2128s,
+});
+```
+
+也可直接调用 `SlhDsaSha2128sPrivateKey.fromDerivationPath(path, mnemonic)` 派生私钥。调用 `Account.fromDerivationPath` 前必须先导入 `@aptos-labs/ts-sdk/slh-dsa-sha2-128s`，以注册该方案处理器及 BIP-39 英文词表。
+
+<Aside type="note">
+  SLH-DSA-SHA2-128s 派生要求严格的 5 段全硬化路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+</Aside>

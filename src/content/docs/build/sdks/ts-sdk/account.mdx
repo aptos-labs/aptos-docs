@@ -103,3 +103,50 @@ const account = Account.fromDerivationPath({
   scheme: SigningSchemeInput.Secp256k1Ecdsa,
 });
 ```
+
+## Post-Quantum Accounts (SLH-DSA-SHA2-128s)
+
+Starting in `@aptos-labs/ts-sdk` `8.0.0`, you can create and restore post-quantum **SLH-DSA-SHA2-128s** ([AIP-137](/network/blockchain/accounts#post-quantum-slh-dsa-sha2-128s-aip-137), FIPS 205) accounts. Post-quantum crypto is isolated under the opt-in `@aptos-labs/ts-sdk/slh-dsa-sha2-128s` subpath so bundlers only include `@noble/post-quantum` when you import it.
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// Generate a new SLH-DSA-SHA2-128s account
+const pqAccount = Account.generate({ scheme: SigningSchemeInput.SlhDsaSha2128s });
+```
+
+You can also construct or restore keys directly using `SlhDsaSha2128sPrivateKey` and AIP-80 encoding (`slh-dsa-sha2-128s-priv-0x...`):
+
+```typescript
+import { Account } from "@aptos-labs/ts-sdk";
+import { SlhDsaSha2128sPrivateKey } from "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+// Generate a private key and derive the Account
+const privateKey = SlhDsaSha2128sPrivateKey.generate();
+const account = Account.fromPrivateKey({ privateKey });
+
+// Export and restore from an AIP-80 string ("slh-dsa-sha2-128s-priv-0x...")
+const aip80Key = privateKey.toAIP80String();
+const restoredKey = new SlhDsaSha2128sPrivateKey(aip80Key, true);
+const restoredAccount = Account.fromPrivateKey({ privateKey: restoredKey });
+```
+
+Starting in `@aptos-labs/ts-sdk` `8.0.1`, you can also derive SLH-DSA-SHA2-128s accounts from a BIP-39 English mnemonic using hardened SLIP-0010 / BIP-44 paths (`m/44'/637'/a'/c'/i'`, master HMAC key `"SLH-DSA-SHA2-128s seed"`):
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/slh-dsa-sha2-128s";
+
+const derivedPqAccount = Account.fromDerivationPath({
+  path: "m/44'/637'/0'/0'/0'",
+  mnemonic,
+  scheme: SigningSchemeInput.SlhDsaSha2128s,
+});
+```
+
+You can also derive a key directly via `SlhDsaSha2128sPrivateKey.fromDerivationPath(path, mnemonic)`. Import `@aptos-labs/ts-sdk/slh-dsa-sha2-128s` before calling `Account.fromDerivationPath` so the scheme handler and BIP-39 English wordlist are registered.
+
+<Aside type="note">
+  SLH-DSA-SHA2-128s derivation requires a 5-segment fully hardened path (`m/44'/637'/a'/c'/i'`) and strictly validates the BIP-39 English wordlist and checksum. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
+</Aside>

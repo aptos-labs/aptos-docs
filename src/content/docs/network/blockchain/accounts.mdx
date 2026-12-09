@@ -20,7 +20,7 @@ Aptos accounts offer features not available on most other networks:
 
 There are three types of accounts on Aptos:
 
-- _Standard account_ — an address controlled by a public/private key pair. That pair can be Ed25519, Secp256k1, [Keyless](/build/guides/aptos-keyless), WebAuthn, or a k-of-n combination.
+- _Standard account_ — an address controlled by a public/private key pair. That pair can be Ed25519, Secp256k1, [Keyless](/build/guides/aptos-keyless), WebAuthn, post-quantum [SLH-DSA-SHA2-128s](#post-quantum-slh-dsa-sha2-128s-aip-137), or a k-of-n combination.
 - [_Resource account_](/build/smart-contracts/resource-accounts) — an autonomous account without an interactive private key, used to store resources or publish modules.
 - [_Object_](/build/smart-contracts/objects) — a dedicated address that groups resources into one entity.
 
@@ -79,7 +79,7 @@ The Aptos blockchain supports the following authentication schemes:
 
 1. [Ed25519](https://ed25519.cr.yp.to/)
 2. [Secp256k1 ECDSA](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-049-secp256k1-ecdsa-for-transaction-authentication.md)
-3. [K-of-N multi-signatures](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md)
+3. [Generalized SingleKey and K-of-N MultiKey accounts](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md) (Ed25519, Secp256k1, WebAuthn Secp256r1, Keyless, FederatedKeyless, and post-quantum SLH-DSA-SHA2-128s)
 4. A dedicated, now legacy, MultiEd25519 scheme
 
 <Aside type="note">
@@ -116,10 +116,10 @@ To generate a K-of-N multisig account's authentication key and the account addre
 
 ### Generalized authentication
 
-Generalized authentication supports both Ed25519 and Secp256k1 ECDSA. Like the
+Generalized authentication supports multiple signature schemes under a unified format. Like the
 previous authentication schemes, these schemes contain a scheme value, `0x02`
-and `0x03` for single and multikey respectively, but also each key contains a
-prefix value to indicate its key type:
+and `0x03` for single and multikey respectively, and each public key carries a
+prefix value (`AnyPublicKey` variant) to indicate its key type:
 
 | Key type                          | Prefix byte |
 | --------------------------------- | ----------- |
@@ -127,6 +127,8 @@ prefix value to indicate its key type:
 | Secp256k1Ecdsa generalized scheme | `0x01`      |
 | Secp256r1Ecdsa WebAuthn scheme    | `0x02`      |
 | Keyless                           | `0x03`      |
+| FederatedKeyless                  | `0x04`      |
+| SLH-DSA-SHA2-128s (AIP-137)       | `0x05`      |
 
 For a single key Secp256k1 ECDSA account, using public key `pubkey`, the authentication key would be derived as follows:
 
@@ -153,6 +155,16 @@ Where
 - the second-to-last entry, `0x01`, represents the required number of signatures as a single byte;
 - the last entry, `0x03`, represents the authentication scheme.
 
+#### Post-quantum SLH-DSA-SHA2-128s (AIP-137)
+
+Aptos supports post-quantum transaction authentication using **SLH-DSA-SHA2-128s** ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final), AIP-137), a stateless hash-based signature scheme designed to resist quantum computing attacks:
+
+- **Key & signature sizes:** 48-byte serialized private key (three 16-byte seeds: `SK.seed || SK.prf || PK.seed`, corresponding to a 64-byte full FIPS 205 secret key), 32-byte public key (`PK.seed || PK.root`), and 7,856-byte signature.
+- **Wire variants:** Uses generalized SingleKey (`0x02`) or MultiKey (`0x03`) authentication with `AnyPublicKey` variant `0x05` and `AnySignature` variant `0x04`.
+- **AIP-80 private key prefix:** `slh-dsa-sha2-128s-priv-`.
+- **HD / mnemonic derivation ([AIP-137 SLIP-0010](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-137-post-quantum-aptos-accounts-via-slh-dsa-sha2-128s.md#support-for-slip-0010-hd-wallets)):** Uses SLIP-0010-style hardened derivation with master HMAC key `"SLH-DSA-SHA2-128s seed"` and a strict 5-segment fully hardened Aptos BIP-44 path `m/44'/637'/a'/c'/i'` (default `m/44'/637'/0'/0'/0'`). Non-hardened paths are rejected because SLH-DSA has no key homomorphism. Mnemonics are strictly validated against the BIP-39 English wordlist and checksum, and the 48-byte private key seed is formed from the 32-byte derived key concatenated with the first 16 bytes of the derived chain code.
+- **Feature-flag gated:** On-chain verification of SLH-DSA-SHA2-128s transactions is gated behind an on-chain Aptos feature flag (feature flag `107`), so transactions only verify on networks where that feature is enabled.
+
 ## Rotating the keys
 
 An Account on Aptos can rotate keys so that potentially compromised keys cannot be used to access the accounts. Keys can be rotated via the `account::rotate_authentication_key` function.
@@ -172,7 +184,7 @@ The state of each account comprises both the code (Move modules) and the data (M
 
 The sender of a transaction is represented by a signer. When a function in a Move module takes `signer` as an argument, the Aptos Move VM translates the identity of the account that signed the transaction into a signer in a Move module entry point. See the below Move example code with `signer` in the `initialize` and `withdraw` functions. When a `signer` is not specified in a function, for example, the below `deposit` function, then no signer-based access controls will be provided for this function:
 
-```move filename="coin.move" /account: &signer/
+```move filename="coin.move" /account: \&signer/
 module Test::Coin {
   struct Coin has key { amount: u64 }
 

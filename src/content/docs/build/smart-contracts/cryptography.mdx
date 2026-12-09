@@ -100,6 +100,16 @@ The right choice of a signature scheme in your dapp could depend on many factors
   Our [`aptos_std::bls12381`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bls12381.move) module for [MinPK BLS](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-05#name-variants) supports verification of individual signatures, **multi**-signatures, **aggregate** signatures and **threshold** signatures.
 </Aside>
 
+### Post-quantum transaction authentication (SLH-DSA-SHA2-128s / AIP-137)
+
+In addition to the Move smart-contract verification modules above, Aptos supports **SLH-DSA-SHA2-128s** ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final), AIP-137) for post-quantum account and transaction authentication:
+
+| Signature scheme            | Basis                           | Sig. size (bytes) | PK size (bytes) | Malleability | Assumptions            | Pros                                  | Cons                                 |
+| --------------------------- | ------------------------------- | ----------------- | --------------- | ------------ | ---------------------- | ------------------------------------- | ------------------------------------ |
+| SLH-DSA-SHA2-128s (AIP-137) | Hash-based (SHA-256, stateless) | 7,856             | 32              | No           | Hash-function security | Quantum-resistant, compact 32-byte PK | Large signature size, slower signing |
+
+SLH-DSA-SHA2-128s is supported in generalized SingleKey (`AnyPublicKey` variant `0x05`, `AnySignature` variant `0x04`) and MultiKey accounts across the official [TypeScript](/build/sdks/ts-sdk/account), [Go](/build/sdks/go-sdk/account), [Rust](/build/sdks/rust-sdk/account), [Python](/build/sdks/python-sdk/account), and [Java](/build/sdks/java-sdk) SDKs, including hardened SLIP-0010 / BIP-44 mnemonic derivation (`m/44'/637'/a'/c'/i'`, master HMAC key `"SLH-DSA-SHA2-128s seed"`, strict BIP-39 English wordlist and checksum validation). On-chain verification is gated by Aptos feature flag `107`. See [Accounts](/network/blockchain/accounts#post-quantum-slh-dsa-sha2-128s-aip-137) for authentication key and derivation details.
+
 ## Elliptic curve arithmetic
 
 While the [hash function](#cryptographic-hash-functions) and [digital signature](#digital-signature-verification) modules should provide enough functionality for most applications, some applications will require more powerful cryptography.
@@ -250,7 +260,7 @@ We do not currently have an implementation but the reader is encouraged to write
 
 [^ed25519]: _ed25519:_ **Ed25519: high-speed high-security signatures**, by Daniel J. Bernstein, Niels Duif, Tanja Lange, Peter Schwabe, Bo-Yin Yang, [https://ed25519.cr.yp.to/](https://ed25519.cr.yp.to/)
 
-[^eddsa]: _eddsa:_ **Taming the Many EdDSAs**, by Konstantinos Chalkias, François Garillot, Valeria Nikolaenko, in SSR 2020, [https://dl.acm.org/doi/abs/10.1007/978-3-030-64357-7\_4](https://dl.acm.org/doi/abs/10.1007/978-3-030-64357-7_4)
+[^eddsa]: _eddsa:_ **Taming the Many EdDSAs**, by Konstantinos Chalkias, François Garillot, Valeria Nikolaenko, in SSR 2020, [https://dl.acm.org/doi/abs/10.1007/978-3-030-64357-7_4](https://dl.acm.org/doi/abs/10.1007/978-3-030-64357-7_4)
 
 [^groth16]: _groth16:_ **On the Size of Pairing-Based Non-interactive Arguments**; by Groth, Jens; in EUROCRYPT 2016
 

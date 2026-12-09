@@ -71,6 +71,7 @@ export const LLMS_INDEX_SECTIONS: LlmsSection[] = [
       "build/sdks/go-sdk/quickstart",
       "build/sdks/rust-sdk",
       "build/sdks/rust-sdk/quickstart",
+      "build/sdks/java-sdk",
     ],
   },
   {

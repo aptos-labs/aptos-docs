@@ -1,6 +1,6 @@
 ---
 title: "Java SDK (Japtos)"
-description: "适用于 Java 17+ 和 Android（API 26+）的官方纯 Java Aptos SDK（Japtos），支持 Ed25519、后量子 SLH-DSA-SHA2-128s、多密钥账户、BCS 序列化与代付 Gas 交易"
+description: "适用于 Java 17+ 和 Android（API 26+）的官方纯 Java Aptos SDK（Japtos），支持 Ed25519、后量子 SLH-DSA-SHA2-128s 与 ML-DSA-44、多密钥账户、BCS 序列化与代付 Gas 交易"
 sidebar:
   label: "Java SDK"
 ---
@@ -23,7 +23,7 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/com
 
 [Japtos](https://github.com/aptos-labs/japtos) 是在 Aptos 区块链上进行开发的官方纯 Java SDK。由于不包含仅限 JVM 的运行时依赖，同一构建产物（`io.github.aptos-labs:japtos`）可同时运行在 **Java 17+** 服务端与 **Android（API 26+）** 平台上。
 
-它提供账户管理（Ed25519、后量子 SLH-DSA-SHA2-128s、MultiEd25519 与 MultiKey）、BIP-39/BIP-44 分层确定性钱包、BCS 序列化、全节点 REST 客户端、Move `Option` 辅助工具以及代付 Gas（Fee Payer）交易支持。
+它提供账户管理（Ed25519、后量子 SLH-DSA-SHA2-128s 与 ML-DSA-44、MultiEd25519 与 MultiKey）、BIP-39/BIP-44 分层确定性钱包、BCS 序列化、全节点 REST 客户端、Move `Option` 辅助工具以及代付 Gas（Fee Payer）交易支持。
 
 ## 环境要求
 
@@ -32,7 +32,7 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/com
 - **构建工具**：Maven 3.6+ 或 Gradle 8+
 
 <Aside type="note" title="Japtos 2.0.x 许可证与版本亮点">
-  从 `2.0.0` 开始，Japtos 基于 BouncyCastle FIPS 205 新增后量子 **SLH-DSA-SHA2-128s（AIP-137）** 签名支持（`2.0.1` 进一步新增 SLH-DSA-SHA2-128s 的硬化 SLIP-0010 / BIP-44 助记词派生），修复了 `Transaction.toBcsBytes()`、`u128`/`u256` 小端序 BCS 编码以及 `MultiEd25519`/`MultiKey` 认证密钥派生问题，并将许可证从 Apache 2.0 切换为 [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE)（每个已发布版本在发布四年后自动转为 Apache 2.0）。
+  从 `2.0.0` 开始，Japtos 基于 BouncyCastle FIPS 205 新增后量子 **SLH-DSA-SHA2-128s（AIP-137）** 签名支持（`2.0.1` 进一步新增 SLH-DSA-SHA2-128s 的硬化 SLIP-0010 / BIP-44 助记词派生；`main` / 即将发布的 `2.0.2` 基于 BouncyCastle 新增后量子 **ML-DSA-44（FIPS 204）** 签名支持），修复了 `Transaction.toBcsBytes()`、`u128`/`u256` 小端序 BCS 编码以及 `MultiEd25519`/`MultiKey` 认证密钥派生问题，并将许可证从 Apache 2.0 切换为 [Aptos Innovation-Enabling Source Code License](https://github.com/aptos-labs/japtos/blob/main/LICENSE)（每个已发布版本在发布四年后自动转为 Apache 2.0）。
 </Aside>
 
 ## 安装
@@ -173,7 +173,7 @@ SlhDsaSha2128sAccount pqAccount = SlhDsaSha2128sAccount.create();
 Account sameScheme = Account.generate(Account.SigningScheme.SLH_DSA_SHA2_128S);
 
 // 使用 AIP-80 格式（"slh-dsa-sha2-128s-priv-0x..."）导出并重新导入
-String aip80Key = pqAccount.getPrivateKeyHex();
+String aip80Key = pqAccount.getPrivateKeyAIP80String();
 SlhDsaSha2128sPrivateKey key = SlhDsaSha2128sPrivateKey.fromHex(aip80Key, true);
 SlhDsaSha2128sAccount imported = SlhDsaSha2128sAccount.fromPrivateKey(key);
 
@@ -188,6 +188,39 @@ Account derivedViaFactory = Account.fromDerivationPath(
 
 <Aside type="note">
   在 Japtos `2.0.1+` 中，SLH-DSA-SHA2-128s 助记词派生遵循 AIP-137 SLIP-0010（主密钥 `"SLH-DSA-SHA2-128s seed"`），要求严格的 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。此外，SLH-DSA-SHA2-128s 的链上交易验签受 Aptos 功能标志 `107` 控制，仅在启用了该功能的网络上生效。
+</Aside>
+
+## 后量子 ML-DSA-44 账户（FIPS 204）
+
+Japtos（`main` / 即将发布的 `2.0.2+`）基于 BouncyCastle（`bcprov-jdk18on`）支持后量子 **ML-DSA-44**（[FIPS 204](/zh/network/blockchain/accounts#后量子-ml-dsa-44fips-204)）账户，默认采用带随机化的对冲签名。每个密钥使用 32 字节私钥种子（`ξ`）和 1,312 字节公钥（`AnyPublicKey` 变体 `6`），生成 2,420 字节的签名（`AnySignature` 变体 `5`），通过 `SingleKeyAuthenticator` 或 `MultiKeyAccount` 封装。
+
+```java
+import com.aptoslabs.japtos.account.Account;
+import com.aptoslabs.japtos.account.MlDsa44Account;
+import com.aptoslabs.japtos.core.crypto.MlDsa44PrivateKey;
+
+// 生成新的 ML-DSA-44 账户
+MlDsa44Account pqAccount = MlDsa44Account.create();
+
+// 或通过指定签名方案的工厂方法生成
+Account sameScheme = Account.generate(Account.SigningScheme.ML_DSA_44);
+
+// 使用 AIP-80 格式（"ml-dsa-44-priv-0x..."）导出并重新导入
+String aip80Key = pqAccount.getPrivateKeyAIP80String();
+MlDsa44PrivateKey key = MlDsa44PrivateKey.fromHex(aip80Key, true);
+MlDsa44Account imported = MlDsa44Account.fromPrivateKey(key);
+
+// 从 BIP-39 英文助记词派生（要求严格全硬化路径 m/44'/637'/a'/c'/i'）
+MlDsa44Account derived = MlDsa44Account.createFromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic);
+Account derivedViaFactory = Account.fromDerivationPath(
+        "m/44'/637'/0'/0'/0'", mnemonic, Account.SigningScheme.ML_DSA_44);
+```
+
+也可直接调用 `MlDsa44PrivateKey.fromDerivationPath(path, mnemonic)` 派生私钥。
+
+<Aside type="note">
+  ML-DSA-44 助记词派生采用 SLIP-0010 硬化派生（主密钥 `"ML-DSA-44 seed"`），直接将 32 字节派生密钥作为 FIPS 204 种子，要求严格的 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。ML-DSA-44 的链上交易验签受 Aptos 功能标志 `133`（`ML_DSA_44_SIGNATURE`）控制，仅在启用了该功能的网络上生效。
 </Aside>
 
 ## Android 集成要点
@@ -210,5 +243,5 @@ Account derivedViaFactory = Account.fromDerivationPath(
 
   <LinkCard href="https://javadoc.io/doc/io.github.aptos-labs/japtos" title="Javadoc API 参考" description="完整的自动生成 API 文档" target="_blank" />
 
-  <LinkCard href="/zh/network/blockchain/accounts" title="Aptos 账户" description="认证方案、SingleKey、MultiKey 与后量子 SLH-DSA-SHA2-128s" />
+  <LinkCard href="/zh/network/blockchain/accounts" title="Aptos 账户" description="认证方案、SingleKey、MultiKey 与后量子 SLH-DSA-SHA2-128s 和 ML-DSA-44" />
 </CardGrid>

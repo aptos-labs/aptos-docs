@@ -1,6 +1,6 @@
 ---
 title: "Python SDK - Creating and Managing Accounts"
-description: "Learn how to generate, fund, and manage Aptos accounts using the Python SDK with Ed25519, Secp256k1, SLH-DSA-SHA2-128s, and mnemonic derivation"
+description: "Learn how to generate, fund, and manage Aptos accounts using the Python SDK with Ed25519, Secp256k1, SLH-DSA-SHA2-128s, ML-DSA-44, and mnemonic derivation"
 sidebar:
   label: "Accounts"
 ---
@@ -13,7 +13,8 @@ use:
 - `Account.generate()` for a new Ed25519 account
 - `Account.generate_secp256k1()` for a new Secp256k1 account
 - `Account.generate_slh_dsa_sha2_128s()` for a new post-quantum SLH-DSA-SHA2-128s account (`aptos-sdk` `0.13.0+`)
-- `MultiKeyAccount(...)` for K-of-N mixed Ed25519 / Secp256k1 / SLH-DSA-SHA2-128s accounts (`aptos-sdk` `0.13.0+`)
+- `Account.generate_ml_dsa_44()` for a new post-quantum ML-DSA-44 (FIPS 204) account
+- `MultiKeyAccount(...)` for K-of-N mixed Ed25519 / Secp256k1 / SLH-DSA-SHA2-128s / ML-DSA-44 accounts (`aptos-sdk` `0.13.0+`)
 - `Account.from_private_key(...)` to restore from an existing key
 - `Account.from_mnemonic(...)` to derive from a BIP-39 phrase
 
@@ -94,7 +95,7 @@ Account fields are properties, not methods: use `account.address`,
 
 ### Multi-key accounts
 
-Starting in `aptos-sdk` `0.13.0` (`aptos_sdk.v2` `0.2.0`), use `MultiKeyAccount` to create K-of-N accounts combining Ed25519, Secp256k1, and post-quantum SLH-DSA-SHA2-128s keys (legacy `aptos_sdk` v1 also adds SLH-DSA-SHA2-128s and MultiKey support in `0.13.0`):
+Starting in `aptos-sdk` `0.13.0` (`aptos_sdk.v2` `0.2.0`), use `MultiKeyAccount` to create K-of-N accounts combining Ed25519, Secp256k1, and post-quantum SLH-DSA-SHA2-128s or ML-DSA-44 keys (legacy `aptos_sdk` v1 also supports MultiKey with post-quantum schemes):
 
 ```python
 from aptos_sdk.v2 import MultiKeyAccount
@@ -146,4 +147,34 @@ You can also derive a key directly via `SlhDsaSha2128sPrivateKey.from_derivation
 
 <Aside type="note">
   SLH-DSA-SHA2-128s mnemonic derivation is available in `aptos_sdk.v2` (`0.2.1+` in `aptos-sdk` `0.13.1+`; not in legacy `aptos_sdk` v1). It follows AIP-137 SLIP-0010 (`"SLH-DSA-SHA2-128s seed"`), requiring a strict 5-segment hardened Aptos path (`m/44'/637'/a'/c'/i'`) and BIP-39 English wordlist and checksum validation. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
+</Aside>
+
+## Post-Quantum Accounts (ML-DSA-44)
+
+The Python SDK supports post-quantum **ML-DSA-44** ([FIPS 204](/network/blockchain/accounts#post-quantum-ml-dsa-44-fips-204)) accounts across both `aptos_sdk.v2` and legacy `aptos_sdk` v1. ML-DSA-44 uses the core `cryptography>=50.0.2` package (`cryptography.hazmat.primitives.asymmetric.mldsa`, OpenSSL 3.5+, bundled in official `cryptography` wheels), so **no optional `pip` extra is required**.
+
+```python
+from aptos_sdk.v2 import Account
+from aptos_sdk.v2.crypto import MlDsa44PrivateKey
+
+# Generate a new ML-DSA-44 account
+pq_account = Account.generate_ml_dsa_44()
+
+# Restore from a 32-byte hex seed or AIP-80 string ("ml-dsa-44-priv-0x...")
+pq_key = MlDsa44PrivateKey.from_str("ml-dsa-44-priv-0x...")
+restored = Account.from_private_key(pq_key)
+
+# Derive from a BIP-39 English mnemonic (default path m/44'/637'/0'/0'/0')
+derived_pq = Account.from_mnemonic(phrase, ml_dsa_44=True)
+derived_pq_1 = Account.from_mnemonic(
+    phrase,
+    path="m/44'/637'/0'/0'/1'",
+    ml_dsa_44=True,
+)
+```
+
+You can also derive a key directly via `MlDsa44PrivateKey.from_derivation_path(path, phrase)`. In legacy `aptos_sdk` v1, use `Account.generate_ml_dsa_44()`, `Account.from_ml_dsa_44_mnemonic(phrase, path="m/44'/637'/0'/0'/0'")`, or `aptos_sdk.ml_dsa_44.PrivateKey`.
+
+<Aside type="note">
+  ML-DSA-44 uses hedged (randomized) signing via OpenSSL 3.5+ (`cryptography>=50.0.2`). Mnemonic derivation uses SLIP-0010 hardened derivation (`"ML-DSA-44 seed"`, 32-byte derived key used directly as the FIPS 204 seed) in both `aptos_sdk.v2` and `aptos_sdk` v1, requiring a strict 5-segment hardened Aptos path (`m/44'/637'/a'/c'/i'`) and BIP-39 English wordlist and checksum validation. On-chain verification of ML-DSA-44 transactions requires Aptos feature flag `133` (`ML_DSA_44_SIGNATURE`) to be enabled on the target network.
 </Aside>

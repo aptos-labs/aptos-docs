@@ -14,6 +14,7 @@ use:
 - `aptos.NewSecp256k1Account()`
 - `aptos.NewEd25519SingleSenderAccount()`
 - `aptos.NewSlhDsaSha2128sAccount()` (post-quantum SLH-DSA-SHA2-128s, `v1.15.0+`)
+- `aptos.NewMlDsa44Account()` (post-quantum ML-DSA-44, FIPS 204)
 - `aptos.NewAccountFromSigner()`
 - `aptos.NewEd25519AccountFromMnemonic()`
 - `aptos.NewEd25519AccountFromDerivationPath()`
@@ -205,4 +206,76 @@ if err != nil {
 
 <Aside type="note">
   SLH-DSA-SHA2-128s mnemonic derivation follows AIP-137 SLIP-0010 (`"SLH-DSA-SHA2-128s seed"`), requiring a strict 5-segment hardened Aptos path (`m/44'/637'/a'/c'/i'`) and BIP-39 English wordlist and checksum validation. In Go SDK v2, only `DerivationConfig.Passphrase` applies to SLH-DSA-SHA2-128s derivation. On-chain verification of SLH-DSA-SHA2-128s transactions also requires Aptos feature flag `107` to be enabled on the target network.
+</Aside>
+
+## Post-Quantum Accounts (ML-DSA-44)
+
+Both Go SDK v1 and v2 support post-quantum **ML-DSA-44** ([FIPS 204](/network/blockchain/accounts#post-quantum-ml-dsa-44-fips-204)) accounts for SingleKey and MultiKey signing (backed by Cloudflare `circl` with hedged signing by default; available on `main` for the release following `v1.15.1` / `v2.4.1`).
+
+### Go SDK v1
+
+```go
+import (
+	"github.com/aptos-labs/aptos-go-sdk"
+	"github.com/aptos-labs/aptos-go-sdk/crypto"
+)
+
+// Generate a new ML-DSA-44 account
+pqAccount, err := aptos.NewMlDsa44Account()
+if err != nil {
+	panic("Failed to create PQ account:" + err.Error())
+}
+
+// Restore from a 32-byte hex seed or AIP-80 private key ("ml-dsa-44-priv-0x...")
+privateKey := &crypto.MlDsa44PrivateKey{}
+if err := privateKey.FromHex(aip80OrHex); err != nil {
+	panic("Failed to parse PQ private key:" + err.Error())
+}
+singleSigner := crypto.NewSingleSigner(privateKey)
+restored, err := aptos.NewAccountFromSigner(singleSigner)
+if err != nil {
+	panic("Failed to derive PQ account:" + err.Error())
+}
+
+// Derive from a BIP-39 English mnemonic (default path m/44'/637'/0'/0'/0')
+derived, err := aptos.NewMlDsa44AccountFromMnemonic(mnemonic)
+if err != nil {
+	panic("Failed to derive PQ account from mnemonic:" + err.Error())
+}
+derivedCustom, err := aptos.NewMlDsa44AccountFromDerivationPath(mnemonic, "m/44'/637'/0'/0'/1'")
+if err != nil {
+	panic("Failed to derive PQ account from path:" + err.Error())
+}
+```
+
+### Go SDK v2
+
+```go
+import "github.com/aptos-labs/aptos-go-sdk/v2/account"
+
+// Generate a new ML-DSA-44 account
+pqAccount, err := account.NewMlDsa44()
+if err != nil {
+	panic("Failed to create PQ account:" + err.Error())
+}
+
+// Restore from an AIP-80 string ("ml-dsa-44-priv-0x...") or raw 32-byte seed via account.FromMlDsa44PrivateKey(seedBytes)
+restored, err := account.FromAIP80("ml-dsa-44-priv-0x...")
+if err != nil {
+	panic("Failed to restore PQ account:" + err.Error())
+}
+
+// Derive from a BIP-39 English mnemonic (default path m/44'/637'/0'/0'/0')
+derived, err := account.FromMlDsa44Mnemonic(mnemonic)
+if err != nil {
+	panic("Failed to derive PQ account from mnemonic:" + err.Error())
+}
+derivedCustom, err := account.FromMlDsa44DerivationPath(mnemonic, "m/44'/637'/0'/0'/1'")
+if err != nil {
+	panic("Failed to derive PQ account from path:" + err.Error())
+}
+```
+
+<Aside type="note">
+  ML-DSA-44 mnemonic derivation uses SLIP-0010 hardened derivation (`"ML-DSA-44 seed"`), returning the 32-byte derived key directly as the FIPS 204 seed. It requires a strict 5-segment hardened Aptos path (`m/44'/637'/a'/c'/i'`) and BIP-39 English wordlist and checksum validation. In Go SDK v2, only `DerivationConfig.Passphrase` applies to ML-DSA-44 derivation. On-chain verification of ML-DSA-44 transactions requires Aptos feature flag `133` (`ML_DSA_44_SIGNATURE`) to be enabled on the target network.
 </Aside>

@@ -148,3 +148,50 @@ const derivedPqAccount = Account.fromDerivationPath({
 <Aside type="note">
   SLH-DSA-SHA2-128s 派生要求严格的 5 段全硬化路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
 </Aside>
+
+## 后量子账户（ML-DSA-44）
+
+从 `@aptos-labs/ts-sdk` `8.1.0` 开始，您可以创建、恢复和派生后量子 **ML-DSA-44**（[FIPS 204](/zh/network/blockchain/accounts#后量子-ml-dsa-44fips-204)）账户。与 SLH-DSA-SHA2-128s 类似，ML-DSA-44 隔离在按需导入的子路径 `@aptos-labs/ts-sdk/ml-dsa-44` 下，只有显式导入时打包工具才会引入 `@noble/post-quantum`。导入该子路径会自动将 ML-DSA-44 注册到 SDK 的密钥与方案注册表中；在 BCS 反序列化 ML-DSA-44 的 `AnyPublicKey`、`AnySignature`、`MultiKey` 或 `AccountAuthenticator` 之前，同样必须先导入该子路径。
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/ml-dsa-44";
+
+// 生成一个新的 ML-DSA-44 账户
+const pqAccount = Account.generate({ scheme: SigningSchemeInput.MlDsa44 });
+```
+
+您也可以使用 `MlDsa44PrivateKey` 和 AIP-80 编码（`ml-dsa-44-priv-0x...`，32 字节种子）直接创建或恢复密钥：
+
+```typescript
+import { Account } from "@aptos-labs/ts-sdk";
+import { MlDsa44PrivateKey } from "@aptos-labs/ts-sdk/ml-dsa-44";
+
+// 生成私钥并派生账户
+const privateKey = MlDsa44PrivateKey.generate();
+const account = Account.fromPrivateKey({ privateKey });
+
+// 导出并从 AIP-80 字符串恢复（"ml-dsa-44-priv-0x..."）
+const aip80Key = privateKey.toAIP80String();
+const restoredKey = new MlDsa44PrivateKey(aip80Key, true);
+const restoredAccount = Account.fromPrivateKey({ privateKey: restoredKey });
+```
+
+您可以使用硬化 SLIP-0010 / BIP-44 路径（`m/44'/637'/a'/c'/i'`，主 HMAC 密钥 `"ML-DSA-44 seed"`）从 BIP-39 英文助记词派生 ML-DSA-44 账户：
+
+```typescript
+import { Account, SigningSchemeInput } from "@aptos-labs/ts-sdk";
+import "@aptos-labs/ts-sdk/ml-dsa-44";
+
+const derivedPqAccount = Account.fromDerivationPath({
+  path: "m/44'/637'/0'/0'/0'",
+  mnemonic,
+  scheme: SigningSchemeInput.MlDsa44,
+});
+```
+
+也可直接调用 `MlDsa44PrivateKey.fromDerivationPath(path, mnemonic)` 派生私钥。调用 `Account.fromDerivationPath` 前必须先导入 `@aptos-labs/ts-sdk/ml-dsa-44`，以注册该方案处理器及 BIP-39 英文词表。
+
+<Aside type="note">
+  ML-DSA-44 默认使用带随机化的对冲签名，要求严格的 5 段全硬化派生路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验，且直接将 32 字节派生密钥作为 FIPS 204 种子使用。ML-DSA-44 交易的链上验签要求目标网络已启用 Aptos 功能标志 `133`（`ML_DSA_44_SIGNATURE`）。
+</Aside>

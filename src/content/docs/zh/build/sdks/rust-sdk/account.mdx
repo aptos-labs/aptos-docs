@@ -1,6 +1,6 @@
 ---
 title: "Rust SDK：创建和管理账户"
-description: "了解如何使用 Rust SDK 通过 Ed25519、Secp256k1、SLH-DSA-SHA2-128s 和助记词派生生成、注资和管理 Aptos 账户"
+description: "了解如何使用 Rust SDK 通过 Ed25519、Secp256k1、SLH-DSA-SHA2-128s、ML-DSA-44 和助记词派生生成、注资和管理 Aptos 账户"
 sidebar:
   label: "账户"
 ---
@@ -12,6 +12,7 @@ Rust SDK 提供多种生成账户凭据的方式，可使用：
 - `Ed25519Account::generate()`
 - `Secp256k1Account::generate()`
 - `SlhDsaSha2128sAccount::generate()`（需启用 `slh-dsa-sha2-128s` 功能标志）
+- `MlDsa44Account::generate()`（通过 `ml-dsa-44` 功能标志默认启用）
 - `Ed25519Account::from_private_key_hex(...)`
 - `Ed25519Account::from_mnemonic(...)`
 
@@ -123,4 +124,40 @@ let hybrid = MultiKeyAccount::new(
 
 <Aside type="note">
   SLH-DSA-SHA2-128s 助记词派生遵循 AIP-137 SLIP-0010（主密钥 `"SLH-DSA-SHA2-128s seed"`），需同时启用 `slh-dsa-sha2-128s` 与 `mnemonic`（默认启用），并强制要求 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）及 BIP-39 英文词表与校验和校验。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+</Aside>
+
+## 后量子账户（ML-DSA-44）
+
+从 `aptos-sdk` `0.9.0` 起，后量子 **ML-DSA-44**（[FIPS 204](/zh/network/blockchain/accounts#后量子-ml-dsa-44fips-204)）账户通过 `ml-dsa-44` 功能标志默认启用（如果设置了 `default-features = false`，请添加 `features = ["ml-dsa-44"]`）。
+
+生成或恢复 `MlDsa44Account`、从助记词派生，或在 `MultiKeyAccount` 中组合使用：
+
+```rust
+use aptos_sdk::account::{AnyPrivateKey, MlDsa44Account, MultiKeyAccount};
+use aptos_sdk::crypto::{Ed25519PrivateKey, MlDsa44PrivateKey};
+
+// 生成新的 ML-DSA-44 账户
+let pq_account = MlDsa44Account::generate();
+
+// 从 32 字节十六进制种子或 AIP-80 字符串（"ml-dsa-44-priv-0x..."）恢复
+let restored = MlDsa44Account::from_private_key_hex(&aip80_or_hex)?;
+
+// 从 BIP-39 英文助记词派生（m/44'/637'/0'/0'/0'，需启用默认开启的 `mnemonic` 功能）
+let derived = MlDsa44Account::from_mnemonic(&phrase, 0)?;
+let derived_custom = MlDsa44Account::from_mnemonic_with_path(&phrase, "m/44'/637'/0'/0'/1'")?;
+
+// 混合 Ed25519 + ML-DSA-44 MultiKey 账户
+let hybrid = MultiKeyAccount::new(
+    vec![
+        AnyPrivateKey::ed25519(Ed25519PrivateKey::generate()),
+        AnyPrivateKey::ml_dsa_44(MlDsa44PrivateKey::generate()),
+    ],
+    2,
+)?;
+```
+
+如需针对自定义全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）进行底层密钥派生，可使用 `Mnemonic::derive_ml_dsa_44_key_at_path(&path)` 或 `DerivationPath::aptos_ml_dsa_44(index)`。
+
+<Aside type="note">
+  ML-DSA-44 默认使用带随机化的对冲签名。助记词派生采用 SLIP-0010 硬化派生（主密钥 `"ML-DSA-44 seed"`，32 字节派生密钥直接作为 FIPS 204 种子），需同时启用 `ml-dsa-44` 与 `mnemonic`（均默认启用），并强制要求 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）及 BIP-39 英文词表与校验和校验。ML-DSA-44 交易的链上验签要求目标网络已启用 Aptos 功能标志 `133`（`ML_DSA_44_SIGNATURE`）。
 </Aside>

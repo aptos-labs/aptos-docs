@@ -24,17 +24,13 @@ One may have written a contract where the random numbers are sampled insecurely 
 module module_owner::lottery {
     // ...
 
-    struct LotteryState {
+    struct LotteryState has key {
         players: vector<address>,
         winner_idx: std::option::Option<u64>,
     }
 
-    fun load_lottery_state_mut(): &mut LotteryState {
-        // ...
-    }
-
-    entry fun decide_winner() {
-        let lottery_state = load_lottery_state_mut();
+    entry fun decide_winner() acquires LotteryState {
+        let lottery_state = borrow_global_mut<LotteryState>(@module_owner);
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::timestamp::now_microseconds() % n;
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -58,15 +54,11 @@ Other dApps may have chosen to use an external secure randomness source
 module module_owner::lottery {
     // ...
 
-    struct LotteryState {
+    struct LotteryState has key {
         players: vector<address>,
-        /// public info about the "future randomness", tyipcally a VRF public key and an input.
+        /// public info about the "future randomness", typically a VRF public key and an input.
         seed_verifier: vector<u8>,
         winner_idx: std::option::Option<u64>,
-    }
-
-    fun load_lottery_state_mut(): &mut LotteryState {
-        // ...
     }
 
     fun is_valid_seed(seed_verifier: vector<u8>, seed: vector<u8>): bool {
@@ -77,10 +69,10 @@ module module_owner::lottery {
         // ...
     }
 
-    entry fun update_winner(winner_idx: u64, seed: vector<u8>) {
-        let lottery_state = load_lottery_state_mut();
+    entry fun update_winner(winner_idx: u64, seed: vector<u8>) acquires LotteryState {
+        let lottery_state = borrow_global_mut<LotteryState>(@module_owner);
         assert!(is_valid_seed(lottery_state.seed_verifier, seed), ERR_INVALID_SEED);
-        let n = std::vector::length(players);
+        let n = std::vector::length(&lottery_state.players);
         let expected_winner_idx = derive_winner(n, seed);
         assert!(expected_winner_idx == winner_idx, ERR_INCORRECT_DERIVATION);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -97,19 +89,15 @@ module module_owner::lottery {
     // ...
     use aptos_framework::randomness;
 
-    struct LotteryState {
+    struct LotteryState has key {
         players: vector<address>,
         winner_idx: std::option::Option<u64>,
     }
 
-    fun load_lottery_state_mut(): &mut Lottery {
-        // ...
-    }
-
     #[randomness]
-    entry fun decide_winner() {
-        let lottery_state = load_lottery_state_mut();
-        let n = vector::length(&lottery_state.players);
+    entry fun decide_winner() acquires LotteryState {
+        let lottery_state = borrow_global_mut<LotteryState>(@module_owner);
+        let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
     }
@@ -124,7 +112,7 @@ where:
 <Aside type="note">
   ### Security Considerations
 
-  Compiler helps with test and abort attacks, requiring functions using randomness to be private.  However, the randomness API currently does not prevent undergasing attacks.  The smart contract will need to be written in a certain way to avoid it.
+  Compiler helps with test and abort attacks, requiring functions that use randomness to be non-public.  However, the randomness API currently does not prevent undergasing attacks.  The smart contract will need to be written in a certain way to avoid it.
 </Aside>
 
 ## How to use Aptos randomness API
@@ -191,30 +179,30 @@ Here's a quick overview of all the API, where `T` can be one of `u8, u16, u32, u
 ```move
 module aptos_framework::randomness {
     /// Generates an number uniformly at random.
-    fun u8_integer(): u8 {}
+    public fun u8_integer(): u8 {}
 
     /// Generates an number uniformly at random.
-    fun u16_integer(): u16 {}
+    public fun u16_integer(): u16 {}
 
-    // fun u32_integer(), fun u64_integer() ...
-
-    /// Generates a number `[min_incl, max_excl)` uniformly at random.
-    fun u8_range(min_incl: u8, max_excl: u8): u8 {}
+    // public fun u32_integer(), public fun u64_integer() ...
 
     /// Generates a number `[min_incl, max_excl)` uniformly at random.
-    fun u16_range(min_incl: u16, max_excl: u16): u16 {}
+    public fun u8_range(min_incl: u8, max_excl: u8): u8 {}
 
-    // fun u32_range(), fun u64_range() ...
+    /// Generates a number `[min_incl, max_excl)` uniformly at random.
+    public fun u16_range(min_incl: u16, max_excl: u16): u16 {}
+
+    // public fun u32_range(), public fun u64_range() ...
 
     /// Generates a sequence of bytes uniformly at random
     /// n is the number of bytes
     /// If n is 0, returns the empty vector.
-    fun bytes(n: u64): vector<u8> {}
+    public fun bytes(n: u64): vector<u8> {}
 
     /// Generate a permutation of `[0, 1, ..., n-1]` uniformly at random.
     /// n is the number of bytes
     /// If n is 0, returns the empty vector.
-    fun permutation(n: u64): vector<u64> {}
+    public fun permutation(n: u64): vector<u64> {}
 }
 ```
 
@@ -250,7 +238,7 @@ module module_owner::lottery {
     }
 
     // A private helper function
-    fun decide_winner_internal(lottery_state: &mut lottery_state) {
+    fun decide_winner_internal(lottery_state: &mut LotteryState) {
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -276,7 +264,7 @@ then your Aptos CLI are equipped with the updated compiler.
 ```move
 module module_owner::lottery {
     // Compile error!
-    public fun decide_winner_internal(lottery_state: &mut lottery_state) {
+    public fun decide_winner_internal(lottery_state: &mut LotteryState) {
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -290,7 +278,7 @@ Not recommended, but if you intend to expose such a randomness-dependent functio
 module module_owner::lottery {
     // Can compile, but use it at your own risk!
     #[lint::allow_unsafe_randomness]
-    public fun decide_winner_internal(lottery_state: &mut lottery_state) {
+    public fun decide_winner_internal(lottery_state: &mut LotteryState) {
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -326,8 +314,6 @@ biasing the outcome (i.e., effectively changing the distribution of random numbe
     NOTE: that this can be tricky to get right, and gas schedule can change, and is even harder to get right when there are more than 2 possible outcomes.
 
   Note that everything that does not fall in above categories can be susceptible to undergasing attack in a subtle ways. Reach out if you need help.
-
-  We will be providing more functionality in the future, to allow for more complex code to be able to be safe against undergasing attacks.
 </Aside>
 
 ### It's random, but not a secret

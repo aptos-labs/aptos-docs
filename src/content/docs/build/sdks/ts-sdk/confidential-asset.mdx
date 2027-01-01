@@ -18,7 +18,7 @@ For how confidential transfers compare with ordinary payments on latency and fee
 <PackageTabs type="add" pkg="@aptos-labs/ts-sdk @aptos-labs/confidential-asset" pkgManagers={['npm', 'yarn', 'pnpm']} />
 
 <Aside type="note">
-  Use `@aptos-labs/confidential-asset` `2.4.0+` with `@aptos-labs/ts-sdk` `^8.0.0`.
+  Use `@aptos-labs/confidential-asset` `2.4.0+` with `@aptos-labs/ts-sdk` `^8.0.2`.
 </Aside>
 
 The package depends on `@aptos-labs/confidential-asset-bindings` for cryptographic operations
@@ -34,8 +34,6 @@ import { Aptos, AptosConfig, Network } from "@aptos-labs/ts-sdk";
 import {
   ConfidentialAsset,
   TwistedEd25519PrivateKey,
-  initializeWasm,
-  isWasmInitialized,
 } from "@aptos-labs/confidential-asset";
 
 const config = new AptosConfig({ network: Network.TESTNET });
@@ -43,10 +41,6 @@ const aptos = new Aptos(config);
 
 // The CA module is deployed at 0x1 (aptos_framework).
 const ca = new ConfidentialAsset({ config });
-
-// Pre-load WASM before the first user interaction to avoid latency.
-await initializeWasm();
-console.log("WASM ready:", isWasmInitialized());
 ```
 
 `ConfidentialAsset` constructor options:
@@ -65,6 +59,7 @@ CA operations use a dedicated keypair separate from the user's Aptos account sig
 - **`TwistedEd25519PublicKey`** (encryption key, EK) — stored on-chain; used by others to encrypt amounts for this user.
 
 ```typescript
+import { Account, Network } from "@aptos-labs/ts-sdk";
 import { TwistedEd25519PrivateKey } from "@aptos-labs/confidential-asset";
 
 // Generate a new decryption key
@@ -81,6 +76,7 @@ const restoredDk = new TwistedEd25519PrivateKey(dkHex);
 
 // Or derive deterministically from a wallet signature (no separate backup needed)
 const message = TwistedEd25519PrivateKey.getDecryptionKeySigningMessage(Network.MAINNET);
+const account = Account.generate(); // Ed25519 account
 const signature = account.sign(message);
 const derivedDk = TwistedEd25519PrivateKey.fromSignature(signature);
 ```
@@ -357,8 +353,8 @@ await ca.deposit({ signer: alice, tokenAddress: TOKEN, amount: 1000n, withFeePay
 
 ## Best Practices
 
-**Pre-warm WASM.** Call `initializeWasm()` when the user opens the CA UI, before any operation, to avoid
-a noticeable delay on the first proof generation.
+**Expect a delay on first use.** The package loads the WASM binary on the first proof or decryption, so show a
+loading state for that operation.
 
 **Check rollover need before spending.** If `pendingBalance()` is non-zero and would make the total sufficient,
 use the `*WithTotalBalance` variants to combine rollover and spend automatically.

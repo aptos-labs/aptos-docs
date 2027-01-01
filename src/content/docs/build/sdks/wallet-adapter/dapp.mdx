@@ -99,29 +99,29 @@ Otherwise, you should use the [shadcn/ui wallet selector](https://github.com/apt
 
 ### Fields
 
-| Field       | Type                                                                                                                               | Description                                                                                                                                         |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connected` | `boolean`                                                                                                                          | Indicates if the wallet is currently connected.                                                                                                     |
-| `isLoading` | `boolean`                                                                                                                          | Indicates if a wallet operation is currently loading.                                                                                               |
-| `account`   | `{ address: string; publicKey: string \| string[]; minKeysRequired?: number; ansName?: string \| null; } \| null`                  | Current account info or null if no account is connected.                                                                                            |
-| `network`   | `{ name: Network; chainId?: string; url?: string; } \| null`                                                                       | Current network info or null if no network is selected.                                                                                             |
-| `wallet`    | `{ name: WalletName; icon: string; url: string; } \| null`                                                                         | Current wallet info or null if no wallet is selected. Includes wallet name, icon, and URL.                                                          |
-| `wallets`   | `ReadonlyArray<{ name: WalletName; url: string; icon: string; readyState: WalletReadyState.NotDetected; isAIP62Standard: true; }>` | List of available wallets, including standard supported ones, each with name, URL, icon, readiness state, and AIP62 standard compliance indication. |
+| Field       | Type                                                                           | Description                                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connected` | `boolean`                                                                      | Indicates if the wallet is currently connected.                                                                                                     |
+| `isLoading` | `boolean`                                                                      | Indicates if a wallet operation is currently loading.                                                                                               |
+| `account`   | `{ address: AccountAddress; publicKey: PublicKey; ansName?: string; } \| null` | Current account info or null if no account is connected.                                                                                            |
+| `network`   | `{ name: Network; chainId?: string; url?: string; } \| null`                   | Current network info or null if no network is selected.                                                                                             |
+| `wallet`    | `{ name: string; icon: string; url: string; } \| null`                         | Current wallet info or null if no wallet is selected. Includes wallet name, icon, and URL.                                                          |
+| `wallets`   | `ReadonlyArray<AdapterWallet>`                                                 | List of available wallets, including standard supported ones, each with name, URL, icon, readiness state, and AIP62 standard compliance indication. |
 
 ### Functions
 
 _See [`WalletCore.ts`](https://github.com/aptos-labs/aptos-wallet-adapter/blob/main/packages/wallet-adapter-core/src/WalletCore.ts) in [`wallet-adapter-core`](https://github.com/aptos-labs/aptos-wallet-adapter/tree/main/packages/wallet-adapter-core) for where these functions are implemented._
 
-| Function                   | Signature                                                                                                                                                                              | Description                                                                       |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `connect`                  | `connect(walletName: WalletName): void`                                                                                                                                                | Connects to the specified wallet by its name.                                     |
-| `disconnect`               | `disconnect(): void`                                                                                                                                                                   | Disconnects the currently connected wallet.                                       |
-| `signTransaction`          | `signTransaction(transactionOrPayload: AnyRawTransaction \| Types.TransactionPayload, asFeePayer?: boolean, options?: InputGenerateTransactionOptions): Promise<AccountAuthenticator>` | Signs a transaction with optional parameters for fee payment.                     |
-| `submitTransaction`        | `submitTransaction(transaction: InputSubmitTransactionData): Promise<PendingTransactionResponse>`                                                                                      | Submits a transaction with the provided transaction data.                         |
-| `signAndSubmitTransaction` | `signAndSubmitTransaction(transaction: InputTransactionData): Promise<any>`                                                                                                            | Signs and submits a transaction with the given input data.                        |
-| `signMessage`              | `signMessage(message: SignMessagePayload): Promise<SignMessageResponse>`                                                                                                               | Signs a message and returns the signature and other response info.                |
-| `signMessageAndVerify`     | `signMessageAndVerify(message: SignMessagePayload): Promise<boolean>`                                                                                                                  | Signs a message and verifies the signer.                                          |
-| `changeNetwork`            | `changeNetwork(network: Network): Promise<AptosChangeNetworkOutput>`                                                                                                                   | Requests a change in the connected network. This is not supported by all wallets. |
+| Function                   | Signature                                                                                                                                                                                          | Description                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `connect`                  | `connect(walletName: string): void`                                                                                                                                                                | Connects to the specified wallet by its name.                                     |
+| `disconnect`               | `disconnect(): void`                                                                                                                                                                               | Disconnects the currently connected wallet.                                       |
+| `signTransaction`          | `signTransaction(args: { transactionOrPayload: AnyRawTransaction \| InputTransactionData; asFeePayer?: boolean; }): Promise<{ authenticator: AccountAuthenticator; rawTransaction: Uint8Array; }>` | Signs a transaction with optional parameters for fee payment.                     |
+| `submitTransaction`        | `submitTransaction(transaction: InputSubmitTransactionData): Promise<PendingTransactionResponse>`                                                                                                  | Submits a transaction with the provided transaction data.                         |
+| `signAndSubmitTransaction` | `signAndSubmitTransaction(transaction: InputTransactionData): Promise<AptosSignAndSubmitTransactionOutput>`                                                                                        | Signs and submits a transaction with the given input data.                        |
+| `signMessage`              | `signMessage(message: AptosSignMessageInput): Promise<AptosSignMessageOutput>`                                                                                                                     | Signs a message and returns the signature and other response info.                |
+| `signMessageAndVerify`     | `signMessageAndVerify(message: AptosSignMessageInput): Promise<boolean>`                                                                                                                           | Signs a message and verifies the signer.                                          |
+| `changeNetwork`            | `changeNetwork(network: Network): Promise<AptosChangeNetworkOutput>`                                                                                                                               | Requests a change in the connected network. This is not supported by all wallets. |
 
 ## Code Examples
 
@@ -144,7 +144,7 @@ const displayInstalledWalletsDemo = () => {
   return (
     <div>
       {wallets.map(wallet => {
-        return <p>{wallet.name}</p>
+        return <p key={wallet.name}>{wallet.name}</p>
       })}
     </div>
   )
@@ -163,24 +163,24 @@ const displayAllWalletsDemo = () => {
 
   const { wallets = [], notDetectedWallets = [] } = useWallet();
 
-  const { aptosConnectWallets, availableWallets, installableWallets } =
+  const { petraWebWallets, availableWallets, installableWallets } =
     groupAndSortWallets(
       [...wallets, ...notDetectedWallets] 
     );
   
   return (
     <div>
-      /** Wallets that use social login to create an account on the blockchain */
-      {aptosConnectWallets.map((aptosConnectwallet) => (
-        return <p>{aptosConnectwallet.name}</p>
+      {/** Wallets that use social login to create an account on the blockchain */}
+      {petraWebWallets.map((petraWebWallet) => (
+        <p key={petraWebWallet.name}>{petraWebWallet.name}</p>
       ))}
-      /** Wallets that are currently installed or loadable. */
+      {/** Wallets that are currently installed or loadable. */}
       {availableWallets.map((availableWallet) => (
-        return <p>{availableWallet.name}</p>
+        <p key={availableWallet.name}>{availableWallet.name}</p>
       ))}
-      /** Wallets that are NOT currently installed or loadable. */
+      {/** Wallets that are NOT currently installed or loadable. */}
       {installableWallets.map((installableWallet) => (
-        return <p>{installableWallet.name}</p>
+        <p key={installableWallet.name}>{installableWallet.name}</p>
       ))}
     </div>
   )
@@ -193,7 +193,7 @@ const displayAllWalletsDemo = () => {
 
 ```tsx filename="WalletConnectDemo.tsx"
 import React from 'react';
-import { WalletName, useWallet } from '@aptos-labs/wallet-adapter-react';
+import { useWallet } from '@aptos-labs/wallet-adapter-react';
 
 const WalletConnectDemo = () => {
   const { connect, disconnect, account, connected } = useWallet();
@@ -201,7 +201,7 @@ const WalletConnectDemo = () => {
   const handleConnect = async () => {
     try {
       // Change below to the desired wallet name instead of "Petra"
-      await connect("Petra" as WalletName<"Petra">); 
+      await connect("Petra");
       console.log('Connected to wallet:', account);
     } catch (error) {
       console.error('Failed to connect to wallet:', error);
@@ -223,7 +223,7 @@ const WalletConnectDemo = () => {
       <div>
         {connected ? (
           <div>
-            <p>Connected to: {account?.address}</p>
+            <p>Connected to: {account?.address.toString()}</p>
             <button onClick={handleDisconnect}>Disconnect</button>
           </div>
         ) : (
@@ -323,7 +323,7 @@ const SignMessageDemo = () => {
       <div>
         {connected ? (
           <div>
-            <p>Connected to: {account?.address}</p>
+            <p>Connected to: {account?.address.toString()}</p>
             <div className="flex flex-col gap-4">
               <textarea
                 value={message}
@@ -475,6 +475,7 @@ This is similar to the `signAndSubmit` logic, but uses a BCS format for the tran
 
 ```tsx filename="SignAndSubmitBCSTransactionDemo.tsx"
 const onSignAndSubmitBCSTransaction = async () => {
+  if (!account) return;
   const response = await signAndSubmitTransaction({
     sender: account.address,
     data: {
@@ -490,7 +491,7 @@ const onSignAndSubmitBCSTransaction = async () => {
   }
 };
 
-<button onClick={onSignAndSubmitTransaction}>
+<button onClick={onSignAndSubmitBCSTransaction}>
   Sign and submit BCS transaction
 </button>;
 ```
@@ -523,24 +524,24 @@ To render wallets with `deeplinkProvider` support in your dapp—assuming you're
 
        const { wallets = [], notDetectedWallets = [] } = useWallet();
 
-       const { aptosConnectWallets, availableWallets, installableWallets } =
+       const { petraWebWallets, availableWallets, installableWallets } =
          groupAndSortWallets(
            [...wallets, ...notDetectedWallets] 
          );
        
        return (
          <div>
-           /** Wallets that use social login to create an account on the blockchain */
-           {aptosConnectWallets.map((aptosConnectwallet) => (
-             <WalletItemComponent wallet={aptosConnectwallet}/>
+           {/** Wallets that use social login to create an account on the blockchain */}
+           {petraWebWallets.map((petraWebWallet) => (
+             <WalletItemComponent key={petraWebWallet.name} wallet={petraWebWallet} />
            ))}
-           /** Wallets that are currently installed or loadable. */
+           {/** Wallets that are currently installed or loadable. */}
            {availableWallets.map((availableWallet) => (
-             <WalletItemComponent wallet={availableWallets}/>
+             <WalletItemComponent key={availableWallet.name} wallet={availableWallet} />
            ))}
-           /** Wallets that are NOT currently installed or loadable. */
+           {/** Wallets that are NOT currently installed or loadable. */}
            {installableWallets.map((installableWallet) => (
-             <WalletItemComponent wallet={installableWallets}/>
+             <WalletItemComponent key={installableWallet.name} wallet={installableWallet} />
            ))}
          </div>
        )
@@ -556,9 +557,19 @@ To render wallets with `deeplinkProvider` support in your dapp—assuming you're
      In the component that renders each wallet:
 
      ```tsx filename="WalletItemComponent.tsx"
-     import { useWallet, WalletReadyState } from '@aptos-labs/wallet-adapter-react';
+     import {
+       type AdapterNotDetectedWallet,
+       type AdapterWallet,
+       isRedirectable,
+       useWallet,
+       WalletReadyState,
+     } from '@aptos-labs/wallet-adapter-react';
 
-     const WalletItemComponent = (wallet) => {
+     const WalletItemComponent = ({
+       wallet,
+     }: {
+       wallet: AdapterWallet | AdapterNotDetectedWallet;
+     }) => {
 
        const { connect } = useWallet();
 
@@ -575,7 +586,7 @@ To render wallets with `deeplinkProvider` support in your dapp—assuming you're
 
        // Otherwise, display the wallet
        return (
-         <Button onClick={connect(wallet)}>{wallet.name}</Button>
+         <Button onClick={() => connect(wallet.name)}>{wallet.name}</Button>
        )
      }
      ```

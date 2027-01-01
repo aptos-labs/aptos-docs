@@ -26,9 +26,9 @@ The diagram below shows the relationship between these Objects. The `Metadata` O
 <ThemedImage
   alt="FA Object Relationship"
   sources={{
-light: '~/images/fa-diagram-light.png',
-dark: '~/images/fa-diagram-dark.png',
-}}
+  light: '~/images/fa-diagram-light.png',
+  dark: '~/images/fa-diagram-dark.png',
+  }}
 />
 
 [This implementation](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-framework/sources/fungible_asset.move) is an improvement on the `coin` Standard because Move Objects are more customizable and extensible via smart contract. See the advanced guides on writing [Move Objects](/build/smart-contracts/objects) for more details.
@@ -136,7 +136,7 @@ module my_addr::my_fungible_asset_example {
 ```
 
 <Aside type="note">
-  For a full example of how to create your own Fungible Asset module, please see [fa\_coin.move](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/move-examples/fungible_asset/fa_coin/sources/FACoin.move).
+  For a full example of how to create your own Fungible Asset module, please see [fa_coin.move](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/move-examples/fungible_asset/fa_coin/sources/FACoin.move).
   Alternatively, you can explore the collection of [FA example code here](https://github.com/aptos-labs/aptos-core/tree/main/aptos-move/move-examples/fungible_asset).
 </Aside>
 
@@ -203,7 +203,7 @@ public fun primary_fungible_store::balance<T: key>(account: address, metadata: O
 To check whether the given account's primary store is frozen, call:
 
 ```move filename="is_frozen"
-public primary_fungible_store::fun is_frozen<T: key>(account: address, metadata: Object<T>): bool
+public fun primary_fungible_store::is_frozen<T: key>(account: address, metadata: Object<T>): bool
 ```
 
 ### Events
@@ -247,6 +247,9 @@ To implement a custom hook function, build a module with functions that have the
 
 ```move filename="example.move"
 module my_addr::my_fungible_asset_example {
+    use aptos_framework::fungible_asset::{FungibleAsset, TransferRef};
+    use aptos_framework::object::Object;
+
     // ...
     public fun withdraw<T: key>(
         store: Object<T>,
@@ -312,7 +315,8 @@ The registration can look like this:
 
 ```move filename="example.move"
 module my_addr::my_fungible_asset_example {
-    use aptos_framework::string;
+    use std::option;
+    use std::string;
     use aptos_framework::object;
     use aptos_framework::primary_fungible_store;
     use aptos_framework::dispatchable_fungible_asset;
@@ -323,7 +327,7 @@ module my_addr::my_fungible_asset_example {
         let deposit_override = function_info::new_function_info(
             module_signer,
             string::utf8(b"my_fungible_asset_example"),
-            string::utf8("deposit")
+            string::utf8(b"deposit")
         );
 
         // Create the fungible asset
@@ -542,7 +546,7 @@ struct FungibleStoreDeletion has drop, store {
 
 ```move filename="coin_conversion"
 struct CoinConversionMap has key {
-    coin_to_fungible_asset_map: Table<TypeInfo, address>,
+    coin_to_fungible_asset_map: Table<TypeInfo, Object<Metadata>>,
 }
 ```
 
@@ -594,7 +598,7 @@ To retrieve the balance of the `PrimaryFungibleStore` for a paired FA to an exis
   <div className="p-8">
     The FA standard introduces a new way to represent fungible tokens as [Move objects](/build/smart-contracts/objects), replacing the legacy Coin resource model. Fungible Assets are more composable and developer-friendly compared to legacy Coins.
 
-    APT will be migrated starting on June 30, 2025.
+    The APT migration started on June 30, 2025.
   </div>
 </details>
 
@@ -678,7 +682,7 @@ To retrieve the balance of the `PrimaryFungibleStore` for a paired FA to an exis
   <div className="p-8">
     After the migration, querying resource `0x1::coin::CoinStore<0x1::aptos_coin::AptosCoin>` at account address will be unavailable. Instead, you can query the account balance by the following three ways:
 
-    1. [Balance Node API](/build/apis/fullnode-rest-api#tag/accounts/GET/accounts/%7Baddress%7D/balance/%7Basset_type%7D), the asset\_type can be either coin\_type, such as 0x1::aptos\_coin::AptosCoin or FA metadata address such as 0xa, either way should return the same value.
+    1. [Balance Node API](/build/apis/fullnode-rest-api#tag/accounts/GET/accounts/%7Baddress%7D/balance/%7Basset_type%7D), the asset_type can be either coin_type, such as 0x1::aptos_coin::AptosCoin or FA metadata address such as 0xa, either way should return the same value.
 
     2. `#[view] function primary_fungible_store::balance<T: key>(account: address, metadata: Object<T>): u64`
 

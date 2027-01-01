@@ -20,7 +20,7 @@ Aptos 账户提供大多数其他网络没有的能力：
 
 Aptos 上有三类账户：
 
-- _标准账户_ — 由公钥/私钥对控制的地址。该密钥对可以是 Ed25519、Secp256k1、[Keyless](/zh/build/guides/aptos-keyless)、WebAuthn、后量子 [SLH-DSA-SHA2-128s](#后量子-slh-dsa-sha2-128saip-137) 或 [ML-DSA-44](#后量子-ml-dsa-44fips-204)，或 k-of-n 组合。
+- _标准账户_ — 由公钥/私钥对控制的地址。该密钥对可以是 Ed25519、Secp256k1、[Keyless](/zh/build/guides/aptos-keyless)、WebAuthn、后量子 [SLH-DSA-SHA2-128s](#后量子-slh-dsa-sha2-128saip-137) 或 [ML-DSA-44](#后量子-ml-dsa-44fips-204)（仅限 devnet），或 k-of-n 组合。
 - [_资源账户_](/zh/build/smart-contracts/resource-accounts) — 没有交互式私钥的自主账户，用于存储资源或发布模块。
 - [_对象_](/zh/build/smart-contracts/objects) — 将资源组合为一个实体的专用地址。
 
@@ -75,7 +75,7 @@ Aptos区块链支持以下认证方案：
 
 1. [Ed25519](https://ed25519.cr.yp.to/)
 2. [Secp256k1 ECDSA](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-049-secp256k1-ecdsa-for-transaction-authentication.md)
-3. [通用 SingleKey 与 K-of-N MultiKey 账户](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md)（Ed25519、Secp256k1、WebAuthn Secp256r1、Keyless、FederatedKeyless 以及后量子 SLH-DSA-SHA2-128s 与 ML-DSA-44）
+3. [通用 SingleKey 与 K-of-N MultiKey 账户](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md)（Ed25519、Secp256k1、WebAuthn Secp256r1、Keyless、FederatedKeyless 以及后量子 SLH-DSA-SHA2-128s 与仅限 devnet 的 ML-DSA-44）
 4. 专用的、现在已遗留的MultiEd25519方案
 
 <Aside type="note">
@@ -154,17 +154,21 @@ Aptos 支持使用 **SLH-DSA-SHA2-128s**（[FIPS 205](https://csrc.nist.gov/pubs
 - **线上变体**：使用通用 SingleKey（`0x02`）或 MultiKey（`0x03`）认证，对应 `AnyPublicKey` 变体 `0x05` 和 `AnySignature` 变体 `0x04`。
 - **AIP-80 私钥前缀**：`slh-dsa-sha2-128s-priv-`。
 - **HD / 助记词派生（[AIP-137 SLIP-0010](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-137-post-quantum-aptos-accounts-via-slh-dsa-sha2-128s.md#support-for-slip-0010-hd-wallets)）**：采用 SLIP-0010 风格硬化派生，主 HMAC 密钥为 `"SLH-DSA-SHA2-128s seed"`，并强制要求 5 段全硬化 Aptos BIP-44 路径 `m/44'/637'/a'/c'/i'`（默认 `m/44'/637'/0'/0'/0'`）；由于 SLH-DSA 不具备密钥同态性，拒绝非硬化路径。助记词按 BIP-39 英文词表和校验和严格校验，48 字节私钥种子由 32 字节派生密钥拼接派生链码的前 16 字节组成。
-- **受功能标志控制**：SLH-DSA-SHA2-128s 交易的链上验签受 Aptos 链上功能标志（功能标志 `107`）控制，仅在启用了该功能的网络上生效。
+- **受功能标志控制**：SLH-DSA-SHA2-128s 交易的链上验签受 Aptos 链上功能标志（功能标志 `107`）控制。截至 2027 年 1 月 1 日，该标志已在 devnet、testnet 和 mainnet 上启用。
 
 #### 后量子 ML-DSA-44（FIPS 204）
 
-Aptos 支持使用 **ML-DSA-44**（[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)）进行后量子交易认证。它是一种基于模块格的数字签名方案（纯 ML-DSA 模式、空上下文字符串，默认采用带随机化的对冲签名），旨在抵御量子计算攻击：
+<Aside type="caution">
+  截至 2027 年 1 月 1 日，ML-DSA-44 仅在 **devnet** 上启用。testnet 和 mainnet 会拒绝 ML-DSA-44 交易，因此请勿在这些网络上向 ML-DSA-44 账户转入资金。
+</Aside>
+
+Aptos devnet 支持使用 **ML-DSA-44**（[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)）进行后量子交易认证。它是一种基于模块格的数字签名方案（纯 ML-DSA 模式、空上下文字符串，默认采用带随机化的对冲签名），旨在抵御量子计算攻击：
 
 - **密钥与签名大小**：32 字节序列化私钥（FIPS 204 密钥生成种子 `ξ`；2,560 字节的展开私钥从不序列化）、1,312 字节公钥和 2,420 字节签名。交易模拟使用全零 2,420 字节占位签名；在 Aptos 的 64 KiB MultiKey 交易大小限制内，最多可容纳 17 对 ML-DSA-44 公钥与签名。
 - **线上变体**：使用通用 SingleKey（`0x02`）或 MultiKey（`0x03`）认证，对应 `AnyPublicKey` 变体 `0x06` 和 `AnySignature` 变体 `0x05`。
 - **AIP-80 前缀**：`ml-dsa-44-priv-`（私钥）、`ml-dsa-44-pub-`（公钥）与 `ml-dsa-44-sig-`（签名）。
 - **HD / 助记词派生**：采用 SLIP-0010 风格硬化派生，主 HMAC 密钥为 `"ML-DSA-44 seed"`，并强制要求 5 段全硬化 Aptos BIP-44 路径 `m/44'/637'/a'/c'/i'`（默认 `m/44'/637'/0'/0'/0'`）；由于 ML-DSA 不具备密钥同态性，拒绝非硬化路径。助记词按 BIP-39 英文词表和校验和严格校验，32 字节派生密钥 `k_d` 直接作为 FIPS 204 种子 `ξ` 使用（不使用链码中的任何字节）。
-- **受功能标志控制与 Gas**：ML-DSA-44 交易的链上认证受 Aptos 功能标志 `133`（`ML_DSA_44_SIGNATURE`）控制，仅在启用了该功能的网络上生效。ML-DSA-44 没有额外的验签 Gas 附加费，仅按标准固有 Gas 和交易字节大小计费。
+- **受功能标志控制与 Gas**：ML-DSA-44 交易的链上认证受 Aptos 功能标志 `133`（`ML_DSA_44_SIGNATURE`）控制；截至 2027 年 1 月 1 日，该标志仅在 devnet 上启用。ML-DSA-44 没有额外的验签 Gas 附加费，仅按标准固有 Gas 和交易字节大小计费。
 
 ## 轮换密钥
 
@@ -187,6 +191,8 @@ Aptos上的账户具有轮换密钥的能力，这样潜在泄露的密钥就不
 
 ```move filename="coin.move" /account: \&signer/
 module Test::Coin {
+  use std::signer;
+
   struct Coin has key { amount: u64 }
 
   public fun initialize(account: &signer) {
@@ -194,7 +200,7 @@ module Test::Coin {
   }
 
   public fun withdraw(account: &signer, amount: u64): Coin acquires Coin {
-    let balance = &mut borrow_global_mut<Coin>(Signer::address_of(account)).amount;
+    let balance = &mut borrow_global_mut<Coin>(signer::address_of(account)).amount;
     *balance = *balance - amount;
     Coin { amount }
   }

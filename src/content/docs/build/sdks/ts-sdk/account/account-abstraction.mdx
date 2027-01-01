@@ -7,7 +7,11 @@ sidebar:
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Account Abstraction (AA) on Aptos **enables custom transaction authentication logic through Move modules**, allowing accounts to define their own rules beyond native cryptographic schemes. **Note:** This is currently only live on testnet as of July 17, 2025.
+Account Abstraction (AA) on Aptos **enables custom transaction authentication logic through Move modules**, allowing accounts to define their own rules beyond native cryptographic schemes.
+
+<Aside type="caution">
+  As of January 1, 2027, Account Abstraction is enabled only on **devnet**. Its on-chain feature flag (`85`, `ACCOUNT_ABSTRACTION`) is off on testnet and mainnet, where adding an authentication function aborts with `EACCOUNT_ABSTRACTION_NOT_ENABLED`. [Derivable Account Abstraction](/build/sdks/ts-sdk/account/derivable-account-abstraction) uses a separate flag (`88`) and is enabled on all three networks.
+</Aside>
 
 ## Core Concepts
 
@@ -54,7 +58,7 @@ const authenticationFunction = `${deployer}::authenticator::authenticate`;
 
 An enum variant defining the authentication data to be passed to the authentication function. It contains:
 
-- `digest`: The sha256 hash of the signing message.
+- `digest`: The SHA3-256 hash of the signing message.
 - `authenticator`: Abstract bytes that will be passed to the authentication function that will be used to verify the transaction.
 
 ```move
@@ -97,6 +101,7 @@ module deployer::hello_world_authenticator {
 
 ```typescript
 const abstractedAccount = new AbstractedAccount({
+  accountAddress: alice.accountAddress,
   /**
    * The result of the signer function will be available as the `authenticator` field in the `AbstractionAuthData` enum variant.
    */
@@ -144,13 +149,13 @@ const abstractedAccount = new AbstractedAccount({
      Once deployed, you can setup your environment. In this example, we will use Devnet and create an account named `alice` which will act as our user.
 
      ```typescript
-     const DEPLOYER = "0x<hello_world_authenticator_deployer>"
+     const deployer = "0x<hello_world_authenticator_deployer>"
 
      const aptos = new Aptos(new AptosConfig({ network: Network.DEVNET }));
 
      const alice = Account.generate();
 
-     const authenticationFunctionInfo = `${deployer}::hello_world_authenticator::authenticate`;
+     const authenticationFunction = `${deployer}::hello_world_authenticator::authenticate`;
      ```
 
   3. 3. (Optional) Check if Account Abstraction is Enabled
@@ -174,17 +179,17 @@ const abstractedAccount = new AbstractedAccount({
      will be the account that will be enabled.
 
      ```typescript
-     const transaction = aptos.abstraction.enableAccountAbstractionTransaction({
+     const transaction = await aptos.abstraction.enableAccountAbstractionTransaction({
        accountAddress: alice.accountAddress,
        authenticationFunction: `${deployer}::hello_world_authenticator::authenticate`,
      });
 
      const pendingTransaction = await aptos.signAndSubmitTransaction({
        transaction,
-       signer: alice.signer,
+       signer: alice,
      });
 
-     await aptos.waitForTransaction({ hash: pendingTransaction.hash });
+     await aptos.waitForTransaction({ transactionHash: pendingTransaction.hash });
 
      console.log("Account Abstraction enabled for account: ", alice.accountAddress);
      ```
@@ -207,19 +212,21 @@ const abstractedAccount = new AbstractedAccount({
              if (!account) return;
 
              // Note: The Aptos client must be defined somewhere in the application.
-             const transaction = aptos.abstraction.enableAccountAbstractionTransaction({
+             const transaction = await aptos.abstraction.enableAccountAbstractionTransaction({
                accountAddress: account.address,
                authenticationFunction: `${deployer}::hello_world_authenticator::authenticate`,
              });
 
-             const senderAuthenticator = await signTransaction(txn);
-
-             const pendingTxn = await aptos.transaction.submit.simple({
-               transaction: txn,
-               senderAuthenticator,
+             const { authenticator } = await signTransaction({
+               transactionOrPayload: transaction,
              });
 
-             return await aptos.waitForTransaction({ hash: pendingTxn.hash });
+             const pendingTxn = await aptos.transaction.submit.simple({
+               transaction,
+               senderAuthenticator: authenticator,
+             });
+
+             return await aptos.waitForTransaction({ transactionHash: pendingTxn.hash });
            }
          }
        }
@@ -253,7 +260,7 @@ const abstractedAccount = new AbstractedAccount({
        },
      });
 
-     const pendingCoinTransferTransaction = await aptos.transaction.signAndSubmitTransaction({
+     const pendingCoinTransferTransaction = await aptos.signAndSubmitTransaction({
        transaction: coinTransferTransaction,
        signer: abstractedAccount,
      });
@@ -450,7 +457,7 @@ In this example, we will create an authenticator that allows users to permit cer
      The `authenticate` function is the main function that allows users to authenticate on behalf of somebody else using account abstraction. The `authenticator`
      will contain the **public key** and a **signature** of the user. We will verify that the public key is permitted and that the signature is valid.
 
-     The signature is the result of signing the `digest`. The `digest` is the sha256 hash of the **signing message** which contains information about the transaction.
+     The signature is the result of signing the `digest`. The `digest` is the SHA3-256 hash of the **signing message** which contains information about the transaction.
      By signing the `digest`, we confirm that the user has approved the specific transaction that was submitted.
 
      ```move
@@ -500,14 +507,14 @@ In this example, we will create an authenticator that allows users to permit cer
      and `bob` as the user that will be permitted to sign transactions on behalf of `alice`.
 
      ```typescript
-     const DEPLOYER = "0x<public_key_authenticator_deployer>"
+     const deployer = "0x<public_key_authenticator_deployer>"
 
      const aptos = new Aptos(new AptosConfig({ network: Network.DEVNET }));
 
      const alice = Account.generate();
      const bob = Account.generate();
 
-     const authenticationFunctionInfo = `${deployer}::public_key_authenticator::authenticate`;
+     const authenticationFunction = `${deployer}::public_key_authenticator::authenticate`;
      ```
 
   3. 3. (Optional) Check if Account Abstraction is Enabled
@@ -538,10 +545,10 @@ In this example, we will create an authenticator that allows users to permit cer
 
      const pendingTransaction = await aptos.signAndSubmitTransaction({
        transaction,
-       signer: alice.signer,
+       signer: alice,
      });
 
-     await aptos.waitForTransaction({ hash: pendingTransaction.hash });
+     await aptos.waitForTransaction({ transactionHash: pendingTransaction.hash });
 
      console.log("Account Abstraction enabled for account: ", alice.accountAddress);
      ```
@@ -554,7 +561,7 @@ In this example, we will create an authenticator that allows users to permit cer
      const enableBobPublicKeyTransaction = await aptos.transaction.build.simple({
          sender: alice.accountAddress,
          data: {
-           function: `${alice.accountAddress}::public_key_authenticator::permit_public_key`,
+           function: `${deployer}::public_key_authenticator::permit_public_key`,
            typeArguments: [],
            functionArguments: [bob.publicKey.toUint8Array()],
          },
@@ -565,7 +572,7 @@ In this example, we will create an authenticator that allows users to permit cer
        transaction: enableBobPublicKeyTransaction,
      });
 
-     await aptos.waitForTransaction({ hash: pendingEnableBobPublicKeyTransaction.hash });
+     await aptos.waitForTransaction({ transactionHash: pendingEnableBobPublicKeyTransaction.hash });
 
      console.log(`Enable Bob's public key transaction hash: ${pendingEnableBobPublicKeyTransaction.hash}`);
      ```
@@ -602,12 +609,12 @@ In this example, we will create an authenticator that allows users to permit cer
        },
      });
 
-     const pendingCoinTransferTransaction = await aptos.transaction.signAndSubmitTransaction({
+     const pendingCoinTransferTransaction = await aptos.signAndSubmitTransaction({
        transaction: coinTransferTransaction,
        signer: abstractedAccount,
      });
 
-     await aptos.waitForTransaction({ hash: pendingCoinTransferTransaction.hash });
+     await aptos.waitForTransaction({ transactionHash: pendingCoinTransferTransaction.hash });
 
      console.log("Coin transfer transaction submitted! ", pendingCoinTransferTransaction.hash);
      ```
@@ -626,7 +633,7 @@ If you want to disable account abstraction for an account, you can use the `disa
 the transaction will disable all authentication functions for the account.
 
 ```typescript
-const transaction = aptos.abstraction.disableAccountAbstractionTransaction({
+const transaction = await aptos.abstraction.disableAccountAbstractionTransaction({
   accountAddress: alice.accountAddress,
   /**
    * The authentication function to be disabled. If left `undefined`, all authentication functions will be disabled.

@@ -109,12 +109,14 @@ Aptos supports two NIST-standardized post-quantum digital signature schemes — 
 | SLH-DSA-SHA2-128s (AIP-137)                                                                                                                      | Hash-based (SHA-256, stateless)         | 7,856             | 32              | No           | Hash-function security | Quantum-resistant, compact 32-byte PK                          | Large signature size, slower signing             |
 | [ML-DSA-44](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/ml_dsa_44.move) (FIPS 204) | Lattice-based (Module-LWE / Module-SIS) | 2,420             | 1,312           | No           | Module-LWE, Module-SIS | Quantum-resistant, fast signing and verification, smaller sigs | Larger public key (1,312 B) than Ed25519/SLH-DSA |
 
-Both schemes are supported in generalized SingleKey and MultiKey accounts across the official [TypeScript](/build/sdks/ts-sdk/account), [Go](/build/sdks/go-sdk/account), [Rust](/build/sdks/rust-sdk/account), [Python](/build/sdks/python-sdk/account), and [Java](/build/sdks/java-sdk) SDKs, including hardened SLIP-0010 / BIP-44 mnemonic derivation (`m/44'/637'/a'/c'/i'`, strict BIP-39 English wordlist and checksum validation):
+Both schemes work in generalized SingleKey and MultiKey accounts. As of January 1, 2027, SLH-DSA-SHA2-128s is enabled on devnet, testnet, and mainnet, while ML-DSA-44 is enabled only on devnet.
+
+The official [TypeScript](/build/sdks/ts-sdk/account), [Go](/build/sdks/go-sdk/account), [Rust](/build/sdks/rust-sdk/account), [Python](/build/sdks/python-sdk/account), and [Java](/build/sdks/java-sdk) SDKs all support SLH-DSA-SHA2-128s. For ML-DSA-44, only the TypeScript SDK (`8.1.0`+) has a published release. Support in the other SDKs is on their `main` branches. Both schemes include hardened SLIP-0010 / BIP-44 mnemonic derivation (`m/44'/637'/a'/c'/i'`, strict BIP-39 English wordlist and checksum validation):
 
 - **SLH-DSA-SHA2-128s (AIP-137):** `AnyPublicKey` variant `0x05`, `AnySignature` variant `0x04`, master HMAC key `"SLH-DSA-SHA2-128s seed"` (48-byte seed from 32-byte key + first 16 bytes of chain code). On-chain transaction verification is gated by Aptos feature flag `107`. See [Accounts](/network/blockchain/accounts#post-quantum-slh-dsa-sha2-128s-aip-137) for details.
 - **ML-DSA-44 (FIPS 204):** `AnyPublicKey` variant `0x06`, `AnySignature` variant `0x05`, master HMAC key `"ML-DSA-44 seed"` (32-byte derived key `ξ` directly). On-chain transaction verification is gated by Aptos feature flag `133` (`ML_DSA_44_SIGNATURE`). See [Accounts](/network/blockchain/accounts#post-quantum-ml-dsa-44-fips-204) for details.
 
-For Move smart contracts, [`aptos_std::ml_dsa_44`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/ml_dsa_44.move) exposes `aptos_std::ml_dsa_44::signature_verify(&Signature, &PublicKey, message: vector<u8>): bool` (along with `new_public_key_from_bytes` and `new_signature_from_bytes`) to verify pure ML-DSA-44 signatures (empty context string) over arbitrary bytes on-chain. The Move native is gated separately by feature flag `134` (`ML_DSA_44_NATIVES`) and requires gas feature version 57 or later. Because `signature_verify` verifies `message` verbatim without domain separation, contracts should domain-separate off-chain messages from other applications and from Aptos transaction signing messages.
+For Move smart contracts, [`aptos_std::ml_dsa_44`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/ml_dsa_44.move) exposes `aptos_std::ml_dsa_44::signature_verify(&Signature, &PublicKey, message: vector<u8>): bool` (along with `new_public_key_from_bytes` and `new_signature_from_bytes`) to verify pure ML-DSA-44 signatures (empty context string) over arbitrary bytes on-chain. The Move native is gated separately by feature flag `134` (`ML_DSA_44_NATIVES`), requires gas feature version 57 or later, and is available only on devnet as of January 1, 2027. Because `signature_verify` verifies `message` verbatim without domain separation, contracts should domain-separate off-chain messages from other applications and from Aptos transaction signing messages.
 
 ## Elliptic curve arithmetic
 
@@ -127,7 +129,7 @@ Specifically, we currently expose low-level arithmetic operations on two popular
 1. Ristretto255, via [`aptos_std::ristretto255`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/ristretto255.move)
 2. BLS12-381, via [`aptos_std::crypto_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/crypto_algebra.move)
    and the marker types in [`aptos_std::bls12381_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bls12381_algebra.move)
-3. BN254, similarly via `aptos_std::crypto_algebra` and the marker types in [`aptos_std::bls12381_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bn254_algebra.move)
+3. BN254, similarly via `aptos_std::crypto_algebra` and the marker types in [`aptos_std::bn254_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bn254_algebra.move)
 
 These modules support low-level operations such as:
 
@@ -142,7 +144,7 @@ Examples of powerful applications that can be built on top include:
 
 1. **Validity rollups** – See the [`groth16` zkSNARK verifier example](#groth16-zksnark-verifier).
 2. **Randomness-based games** – See the [`drand` verifier example](#verifying-randomness-from-the-drand-beacon).
-3. **Privacy-preserving applications** – See the [`veiled_coin` example](#veiled-coins).
+3. **Privacy-preserving applications** – See [confidential assets](#confidential-assets).
 
 ### Ristretto255 arithmetic
 
@@ -152,7 +154,7 @@ Furthermore, Ristretto255 serialization is canonical and deserialization only ac
 
 This module has proven useful for implementing several cryptographic primitives:
 
-1. **Zero-knowledge $\Sigma$-protocols** – See the [`veiled_coin` example](#veiled-coins).
+1. **Zero-knowledge $\Sigma$-protocols** – See [confidential assets](#confidential-assets).
 2. **ElGamal** encryption – See [`aptos_std::ristretto255_elgamal`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/ristretto255_elgamal.move)
 3. **Pedersen** commitments – See [`aptos_std::ristretto255_pedersen`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/ristretto255_pedersen.move)
 4. **Bulletproofs** ZK range proofs[^bulletproofs] – See [`aptos_std::ristretto255_bulletproofs`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/ristretto255_bulletproofs.move)
@@ -168,7 +170,7 @@ The [`aptos_std::crypto_algebra`](https://github.com/aptos-labs/aptos-core/blob/
 As a consequence, Move developers can implement a cryptosystem generically over **any** curve that is or will be supported in the future.
 Compared to fixing a particular curve in the code (e.g., by implementing against the [Ristretto255 module](#ristretto255-arithmetic)), this approach provides more flexibility and lowers development time when migrating to a different curve.
 
-Although currently the `crypto_algebra` module only supports arithmetic over BN254 and BLS12-381 curves (via the marker types declared in [`aptos_std::bls12381_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bls12381_algebra.move) and in [`aptos_std::bn254_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bn254_algebra.move)), more curves will be supported into the future (e.g., Ristretto255, BLS12-377, BW6-761, secp256k1, secp256r1).
+Although currently the `crypto_algebra` module only supports arithmetic over BN254 and BLS12-381 curves (via the marker types declared in [`aptos_std::bls12381_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bls12381_algebra.move) and in [`aptos_std::bn254_algebra`](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-stdlib/sources/cryptography/bn254_algebra.move)), the abstraction is designed so that more curves can be added (e.g., Ristretto255, BLS12-377, BW6-761, secp256k1, secp256r1).
 
 As an example, a Move developer can implement the popular Boneh-Lynn-Shacham (BLS) signature scheme generically over **any** curve by using [type arguments](https://aptos-labs.github.io/move-book/functions.html#type-parameters) for the curve type in their implementation:
 
@@ -209,7 +211,7 @@ use aptos_std::bls12381_algebra::{
 };
 
 // Aborts with code 1 if the MinSig BLS signature over the BLS12-381 curve fails to verify.
-assert(
+assert!(
     bls_verify_sig<G1, G2, Gt, FormatG1Compr, FormatG2Compr, HashG1XmdSha256SswuRo>(
         dst, signature, message, public_key
     ),
@@ -224,17 +226,11 @@ For more use cases of the `crypto_algebra` module, check out some Move examples:
 
 ## Building powerful cryptographic applications
 
-### Veiled coins
+### Confidential assets
 
-The [`veiled_coin` example](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-experimental/sources/veiled_coin/) demonstrates how to use [the Ristretto255 modules from above](#ristretto255-arithmetic) to add a reasonable layer of confidentiality to coin balances and transactions.
+[Confidential assets](/build/smart-contracts/confidential-asset) use [the Ristretto255 modules from above](#ristretto255-arithmetic) to add confidentiality to fungible asset balances and transfer amounts. The Move source is in [`confidential_asset`](https://github.com/aptos-labs/aptos-core/tree/main/aptos-move/framework/aptos-framework/sources/confidential_asset).
 
-Specifically, users can **veil** their balance, keeping it hidden from everyone, including validators.
-Furthermore, a user can send a **veiled transaction** that hides the transaction amount from everybody, including validators.
-An important caveat is that veiled transactions do **not** hide the identities of the sender or the recipient.
-
-<Aside type="danger">
-  This module is educational. It is **not** production-ready. Using it could lead to loss of funds.
-</Aside>
+A confidential transfer hides the amount from everyone, including validators, except the sender, the recipient, and any configured auditor. It does **not** hide the identities of the sender or the recipient.
 
 ### Groth16 zkSNARK verifier
 

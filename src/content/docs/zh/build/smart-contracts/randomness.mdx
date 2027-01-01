@@ -21,17 +21,13 @@ import { Aside } from '@astrojs/starlight/components';
 module module_owner::lottery {
     // ...
 
-    struct LotteryState {
+    struct LotteryState has key {
         players: vector<address>,
         winner_idx: std::option::Option<u64>,
     }
 
-    fun load_lottery_state_mut(): &mut LotteryState {
-        // ...
-    }
-
-    entry fun decide_winner() {
-        let lottery_state = load_lottery_state_mut();
+    entry fun decide_winner() acquires LotteryState {
+        let lottery_state = borrow_global_mut<LotteryState>(@module_owner);
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::timestamp::now_microseconds() % n;
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -54,15 +50,11 @@ module module_owner::lottery {
 module module_owner::lottery {
     // ...
 
-    struct LotteryState {
+    struct LotteryState has key {
         players: vector<address>,
         /// 关于"未来随机性"的公开信息，通常是 VRF 公钥和输入。
         seed_verifier: vector<u8>,
         winner_idx: std::option::Option<u64>,
-    }
-
-    fun load_lottery_state_mut(): &mut LotteryState {
-        // ...
     }
 
     fun is_valid_seed(seed_verifier: vector<u8>, seed: vector<u8>): bool {
@@ -73,10 +65,10 @@ module module_owner::lottery {
         // ...
     }
 
-    entry fun update_winner(winner_idx: u64, seed: vector<u8>) {
-        let lottery_state = load_lottery_state_mut();
+    entry fun update_winner(winner_idx: u64, seed: vector<u8>) acquires LotteryState {
+        let lottery_state = borrow_global_mut<LotteryState>(@module_owner);
         assert!(is_valid_seed(lottery_state.seed_verifier, seed), ERR_INVALID_SEED);
-        let n = std::vector::length(players);
+        let n = std::vector::length(&lottery_state.players);
         let expected_winner_idx = derive_winner(n, seed);
         assert!(expected_winner_idx == winner_idx, ERR_INCORRECT_DERIVATION);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -92,19 +84,15 @@ module module_owner::lottery {
 module module_owner::lottery {
     // ...
 
-    struct LotteryState {
+    struct LotteryState has key {
         players: vector<address>,
         winner_idx: std::option::Option<u64>,
     }
 
-    fun load_lottery_state_mut(): &mut Lottery {
-        // ...
-    }
-
     #[randomness]
-    entry fun decide_winner() {
-        let lottery_state = load_lottery_state_mut();
-        let n = vector::length(&lottery_state.players);
+    entry fun decide_winner() acquires LotteryState {
+        let lottery_state = borrow_global_mut<LotteryState>(@module_owner);
+        let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
     }
@@ -185,30 +173,30 @@ module module_owner::lottery {
 ```move
 module aptos_framework::randomness {
     /// 均匀生成一个随机数。
-    fun u8_integer(): u8 {}
+    public fun u8_integer(): u8 {}
 
     /// 均匀生成一个随机数。
-    fun u16_integer(): u16 {}
+    public fun u16_integer(): u16 {}
 
-    // fun u32_integer(), fun u64_integer() ...
-
-    /// 均匀生成 `[min_incl, max_excl)` 区间的随机数。
-    fun u8_range(min_incl: u8, max_excl: u8): u8 {}
+    // public fun u32_integer(), public fun u64_integer() ...
 
     /// 均匀生成 `[min_incl, max_excl)` 区间的随机数。
-    fun u16_range(min_incl: u16, max_excl: u16): u16 {}
+    public fun u8_range(min_incl: u8, max_excl: u8): u8 {}
 
-    // fun u32_range(), fun u64_range() ...
+    /// 均匀生成 `[min_incl, max_excl)` 区间的随机数。
+    public fun u16_range(min_incl: u16, max_excl: u16): u16 {}
+
+    // public fun u32_range(), public fun u64_range() ...
 
     /// 均匀生成指定字节数的随机字节序列
     /// n 为字节数
     /// 若 n 为 0，返回空向量。
-    fun bytes(n: u64): vector<u8> {}
+    public fun bytes(n: u64): vector<u8> {}
 
     /// 均匀生成 `[0, 1, ..., n-1]` 的一个排列。
     /// n 为字节数
     /// 若 n 为 0，返回空向量。
-    fun permutation(n: u64): vector<u64> {}
+    public fun permutation(n: u64): vector<u64> {}
 }
 ```
 
@@ -243,7 +231,7 @@ module module_owner::lottery {
     }
 
     // 私有辅助函数
-    fun decide_winner_internal(lottery_state: &mut lottery_state) {
+    fun decide_winner_internal(lottery_state: &mut LotteryState) {
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -269,7 +257,7 @@ Aptos Move 编译器已更新以防止此类攻击,保障你的合约安全:
 ```move
 module module_owner::lottery {
     // 编译错误！
-    public fun decide_winner_internal(lottery_state: &mut lottery_state) {
+    public fun decide_winner_internal(lottery_state: &mut LotteryState) {
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -283,7 +271,7 @@ module module_owner::lottery {
 module module_owner::lottery {
     // 可以编译，但风险自负！
     #[lint::allow_unsafe_randomness]
-    public fun decide_winner_internal(lottery_state: &mut lottery_state) {
+    public fun decide_winner_internal(lottery_state: &mut LotteryState) {
         let n = std::vector::length(&lottery_state.players);
         let winner_idx = aptos_framework::randomness::u64_range(0, n);
         lottery_state.winner_idx = std::option::some(winner_idx);
@@ -318,8 +306,6 @@ module module_owner::lottery {
     注意:这很难做到绝对安全,gas schedule 可能变化,且多于两种结果时更难把控.
 
   除上述情况外,其他设计都可能以微妙方式受到 undergasing 攻击.如需帮助请联系我们.
-
-  未来我们会提供更多功能,支持更复杂代码安全防范 undergasing 攻击.
 </Aside>
 
 ### 它是随机的,但不是秘密

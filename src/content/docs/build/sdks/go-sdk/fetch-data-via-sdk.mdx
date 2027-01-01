@@ -33,7 +33,7 @@ resources, err := client.AccountResources(address)
 if err != nil {
   panic("Failed to get resources:" + err.Error())
 }
-transactions, err := client.Transactions()
+transactions, err := client.Transactions(nil, nil)
 if err != nil {
   panic("Failed to get transactions:" + err.Error())
 }
@@ -52,13 +52,18 @@ API which contains aggregated and enriched data. If you want to use a custom
 query for Indexer API data, you can use `client.QueryIndexer()` like so:
 
 ```go filename="fetch_data.go"
-	var out []CoinBalance
+	type Balance struct {
+		AssetType string
+		Amount    uint64
+	}
+
+	var out []Balance
 	var q struct {
-		Current_coin_balances []struct {
-			CoinType     string `graphql:"coin_type"`
+		Current_fungible_asset_balances []struct {
+			AssetType    string `graphql:"asset_type"`
 			Amount       uint64
 			OwnerAddress string `graphql:"owner_address"`
-		} `graphql:"current_coin_balances(where: {owner_address: {_eq: $address}})"`
+		} `graphql:"current_fungible_asset_balances(where: {owner_address: {_eq: $address}})"`
 	}
 
 	variables := map[string]any{
@@ -69,10 +74,10 @@ query for Indexer API data, you can use `client.QueryIndexer()` like so:
 		panic("Failed to query indexer:" + err.Error())
 	}
 
-	for _, coin := range q.Current_coin_balances {
-		out = append(out, CoinBalance{
-			CoinType: coin.CoinType,
-			Amount:   coin.Amount,
+	for _, balance := range q.Current_fungible_asset_balances {
+		out = append(out, Balance{
+			AssetType: balance.AssetType,
+			Amount:    balance.Amount,
 		})
 	}
 ```
@@ -113,5 +118,6 @@ from the indexer.
 
 ```go filename="fetch_data.go"
 // Wait on processorName to reach version 12345
-err := client.WaitOnIndexer("processorName", 12345)
+indexer := aptos.NewIndexerClient(http.DefaultClient, aptos.DevnetConfig.IndexerUrl)
+err := indexer.WaitOnIndexer("processorName", 12345)
 ```

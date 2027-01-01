@@ -25,6 +25,11 @@ In this module, a user must purchase a subscription before performing certain ac
 
 ```move filename="object_example.move"
 module 0x42::example {
+    use std::signer::address_of;
+    use aptos_framework::object::{Self, Object};
+    use aptos_framework::timestamp;
+
+    const ESUBSCRIPTION_EXPIRED: u64 = 1;
 
     struct Subscription has key {
         end_subscription: u64
@@ -32,7 +37,7 @@ module 0x42::example {
 
     entry fun registration(user: &signer, end_subscription: u64) {
         let price = calculate_subscription_price(end_subscription);
-        payment(user,price);
+        payment(user, price);
 
         let user_address = address_of(user);
         let constructor_ref = object::create_object(user_address);
@@ -41,14 +46,18 @@ module 0x42::example {
     }
 
     entry fun execute_action_with_valid_subscription(
-        user: &signer, obj: Object<Subscription>
+        _user: &signer, obj: Object<Subscription>
     ) acquires Subscription {
         let object_address = object::object_address(&obj);
         let subscription = borrow_global<Subscription>(object_address);
-        assert!(subscription.end_subscription >= aptos_framework::timestamp::now_seconds(), 1);
+        assert!(subscription.end_subscription >= timestamp::now_seconds(), ESUBSCRIPTION_EXPIRED);
         // Use the subscription
-        [...]
+        // ...
     }
+
+    fun calculate_subscription_price(end_subscription: u64): u64 { /* ... */ end_subscription }
+
+    fun payment(_user: &signer, _price: u64) { /* ... */ }
 }
 ```
 
@@ -60,6 +69,12 @@ Ensure that the signer owns the object.
 
 ```move filename="object_example.move"
 module 0x42::example {
+    use std::signer::address_of;
+    use aptos_framework::object::{Self, Object};
+    use aptos_framework::timestamp;
+
+    const ESUBSCRIPTION_EXPIRED: u64 = 1;
+    const ENOT_OWNER: u64 = 2;
 
     struct Subscription has key {
         end_subscription: u64
@@ -67,7 +82,7 @@ module 0x42::example {
 
     entry fun registration(user: &signer, end_subscription: u64) {
         let price = calculate_subscription_price(end_subscription);
-        payment(user,price);
+        payment(user, price);
 
         let user_address = address_of(user);
         let constructor_ref = object::create_object(user_address);
@@ -78,14 +93,18 @@ module 0x42::example {
     entry fun execute_action_with_valid_subscription(
         user: &signer, obj: Object<Subscription>
     ) acquires Subscription {
-        //ensure that the signer owns the object.
-        assert!(object::owner(&obj) == address_of(user), ENOT_OWNWER);
+        // Ensure that the signer owns the object.
+        assert!(object::owner(obj) == address_of(user), ENOT_OWNER);
         let object_address = object::object_address(&obj);
         let subscription = borrow_global<Subscription>(object_address);
-        assert!(subscription.end_subscription >= aptos_framework::timestamp::now_seconds(), 1);
+        assert!(subscription.end_subscription >= timestamp::now_seconds(), ESUBSCRIPTION_EXPIRED);
         // Use the subscription
-        [...]
+        // ...
     }
+
+    fun calculate_subscription_price(end_subscription: u64): u64 { /* ... */ end_subscription }
+
+    fun payment(_user: &signer, _price: u64) { /* ... */ }
 }
 ```
 
@@ -117,12 +136,14 @@ A better alternative is to use the global storage provided by Move, by directly 
 
 ```move filename="global_storage_secure.move"
 module 0x42::example {
-  struct Object has key{
+  use std::signer;
+
+  struct Object has key {
     data: vector<u8>
   }
 
-  public fun delete(user: &signer) {
-    let Object { data } = move_from<Object>(signer::address_of(user));
+  public fun delete(user: &signer) acquires Object {
+    let Object { data: _ } = move_from<Object>(signer::address_of(user));
   }
 }
 ```
@@ -150,7 +171,8 @@ module 0x42::example {
 
 ```move filename="friend_function.move"
 module 0x42::example {
-  friend package::mod;
+  // Friend modules must be published at the same address.
+  friend 0x42::friend_module;
 
   public(friend) fun sample_function() { /* ... */ }
 }
@@ -169,7 +191,7 @@ module 0x42::example {
 ```move filename="view_function.move"
 module 0x42::example {
   #[view]
-  public fun read_only() { /* ... */ }
+  public fun read_only(): u64 { /* ... */ 0 }
 }
 ```
 
@@ -224,24 +246,28 @@ The `repay_flash_loan<T>` function accepts a `Receipt` and a `Coin<T>` as parame
 
 ```move filename="flash_loan_insecure.move"
 module 0x42::example {
-  struct Coin<T> {
-    amount: u64
-  }
+  use aptos_framework::coin::{Self, Coin};
 
   struct Receipt {
     amount: u64
   }
 
   public fun flash_loan<T>(user: &signer, amount: u64): (Coin<T>, Receipt) {
-    let (coin, fee) = withdraw(user, amount);
-    ( coin, Receipt {amount: amount + fee} )
+    let (coin, fee) = withdraw<T>(user, amount);
+    (coin, Receipt { amount: amount + fee })
   }
 
   public fun repay_flash_loan<T>(rec: Receipt, coins: Coin<T>) {
-    let Receipt{ amount } = rec;
-    assert!(coin::value<T>(&coins) >= rec.amount, 0);
+    let Receipt { amount } = rec;
+    assert!(coin::value<T>(&coins) >= amount, 0);
     deposit(coins);
   }
+
+  // Takes coins from the pool and returns them with the loan fee.
+  fun withdraw<T>(_user: &signer, _amount: u64): (Coin<T>, u64) { /* ... */ abort 0 }
+
+  // Returns coins to the pool.
+  fun deposit<T>(_coins: Coin<T>) { /* ... */ abort 0 }
 }
 ```
 
@@ -250,14 +276,21 @@ module 0x42::example {
 The Aptos Framework sample below creates a key-value table consisting of two generic types `K` and `V` . Its related `add` functions accepts as parameters a `Table<K, V>` object, a `key`, and a `value` of types `K` and `V` . The `phantom` syntax ensures that the key and value types cannot be different than those in the table, preventing type mismatches. [Read more](https://aptos-labs.github.io/move-book/generics-and-abilities.html#phantom-type-parameters) about `phantom` type parameters.
 
 ```move filename="table_secure.move"
-module 0x42::example {
+module aptos_std::table {
   struct Table<phantom K: copy + drop, phantom V> has store {
     handle: address,
   }
 
-  public fun add<K: copy + drop, V>(table: &mut Table<K, V>, key: K, val: V) {
-    add_box<K, V, Box<V>>(table, key, Box { val })
+  // Wrapper for values stored in the table.
+  struct Box<V> has key, drop, store {
+    val: V
   }
+
+  public fun add<K: copy + drop, V>(self: &mut Table<K, V>, key: K, val: V) {
+    add_box<K, V, Box<V>>(self, key, Box { val })
+  }
+
+  native fun add_box<K: copy + drop, V, B>(table: &mut Table<K, V>, key: K, val: Box<V>);
 }
 ```
 
@@ -265,23 +298,28 @@ Given the by-design type checking provided by the Move language, we can refine t
 
 ```move filename="flash_loan_secure.move"
 module 0x42::example {
-  struct Coin<T> {
-    amount: u64
-  }
+  use aptos_framework::coin::{Self, Coin};
+
   struct Receipt<phantom T> {
     amount: u64
   }
 
-  public fun flash_loan<T>(_user: &signer, amount:u64): (Coin<T>, Receipt<T>) {
-    let (coin, fee) = withdraw(_user, amount);
-    (coin,Receipt { amount: amount + fee})
+  public fun flash_loan<T>(user: &signer, amount: u64): (Coin<T>, Receipt<T>) {
+    let (coin, fee) = withdraw<T>(user, amount);
+    (coin, Receipt { amount: amount + fee })
   }
 
   public fun repay_flash_loan<T>(rec: Receipt<T>, coins: Coin<T>) {
-    let Receipt{ amount } = rec;
-    assert!(coin::value<T>(&coins) >= rec.amount, 0);
+    let Receipt { amount } = rec;
+    assert!(coin::value<T>(&coins) >= amount, 0);
     deposit(coins);
   }
+
+  // Takes coins from the pool and returns them with the loan fee.
+  fun withdraw<T>(_user: &signer, _amount: u64): (Coin<T>, u64) { /* ... */ abort 0 }
+
+  // Returns coins to the pool.
+  fun deposit<T>(_coins: Coin<T>) { /* ... */ abort 0 }
 }
 ```
 
@@ -304,8 +342,19 @@ The code below shows a loop iterating over every open order and could potentiall
 
 ```move filename="order_insecure.move"
 module 0x42::example {
+  use std::option::{Self, Option};
+  use std::vector;
+
+  struct Order has copy, drop, store {
+    id: u64,
+  }
+
+  struct OrderStore has key {
+    orders: vector<Order>,
+  }
+
   public fun get_order_by_id(order_id: u64): Option<Order> acquires OrderStore {
-    let order_store = borrow_global_mut<OrderStore>(@admin);
+    let order_store = borrow_global<OrderStore>(@admin);
     let i = 0;
     let len = vector::length(&order_store.orders);
     while (i < len) {
@@ -317,8 +366,8 @@ module 0x42::example {
     };
     return option::none<Order>()
   }
-  //O(1) in time and gas operation.
-  public entry fun create_order(buyer: &signer) { /* ... */ }
+  // O(1) in time and gas operation.
+  public entry fun create_order(_buyer: &signer) { /* ... */ }
 }
 ```
 
@@ -328,8 +377,20 @@ It's recommended to structure the order management system in a way that each use
 
 ```move filename="order_secure.move"
 module 0x42::example {
+  use std::option::{Self, Option};
+  use std::signer;
+  use aptos_std::smart_table::{Self, SmartTable};
+
+  struct Order has copy, drop, store {
+    id: u64,
+  }
+
+  struct OrderStore has key {
+    orders: SmartTable<u64, Order>,
+  }
+
   public fun get_order_by_id(user: &signer, order_id: u64): Option<Order> acquires OrderStore {
-    let order_store = borrow_global_mut<OrderStore>(signer::address_of(user));
+    let order_store = borrow_global<OrderStore>(signer::address_of(user));
     if (smart_table::contains(&order_store.orders, order_id)) {
       let order = smart_table::borrow(&order_store.orders, order_id);
       option::some(*order)
@@ -427,7 +488,7 @@ module attacker::exploit {
     use example::payments;
 
     // In practice this would come from attacker-controlled state / a withdraw.
-    fun worthless_asset(): FungibleAsset { /* ... */ }
+    fun worthless_asset(): FungibleAsset { /* ... */ abort 0 }
 
     public fun exploit(good: FungibleAsset) {
         let junk = worthless_asset();
@@ -499,7 +560,9 @@ Rounding errors in calculations can have wide-ranging impacts, potentially causi
 
 ```move filename="division_insecure.move"
 module 0x42::example {
-  public fun calculate_protocol_fees(size: u64): (u64) {
+  const PROTOCOL_FEE_BPS: u64 = 30;
+
+  public fun calculate_protocol_fees(size: u64): u64 {
     return size * PROTOCOL_FEE_BPS / 10000
   }
 }
@@ -515,9 +578,10 @@ The following examples outlines two distinct strategies to mitigate the issue in
 
 ```move filename="division_secure_min.move"
 module 0x42::example {
+  const PROTOCOL_FEE_BPS: u64 = 30;
   const MIN_ORDER_SIZE: u64 = 10000 / PROTOCOL_FEE_BPS + 1;
 
-  public fun calculate_protocol_fees(size: u64): (u64) {
+  public fun calculate_protocol_fees(size: u64): u64 {
     assert!(size >= MIN_ORDER_SIZE, 0);
     return size * PROTOCOL_FEE_BPS / 10000
   }
@@ -528,10 +592,12 @@ module 0x42::example {
 
 ```move filename="division_secure_check.move"
 module 0x42::example {
-  public fun calculate_protocol_fees(size: u64): (u64) {
+  const PROTOCOL_FEE_BPS: u64 = 30;
+
+  public fun calculate_protocol_fees(size: u64): u64 {
     let fee = size * PROTOCOL_FEE_BPS / 10000;
     assert!(fee > 0, 0);
-    return fee;
+    return fee
   }
 }
 ```
@@ -563,13 +629,16 @@ For example, if a `mint` function returns the `ConstructorRef` for an NFT, it ca
 
 ```move filename="constructor_ref_vulnerable.move"
 module 0x42::example {
-  use std::string::utf8;
+  use std::option;
+  use std::string;
+  use aptos_framework::object::ConstructorRef;
+  use aptos_token_objects::token;
 
   public fun mint(creator: &signer): ConstructorRef {
     let constructor_ref = token::create_named_token(
         creator,
         string::utf8(b"Collection Name"),
-        string::utf8(b"Collection Description"),
+        string::utf8(b"Token Description"),
         string::utf8(b"Token"),
         option::none(),
         string::utf8(b"https://mycollection/token.jpeg"),
@@ -581,17 +650,19 @@ module 0x42::example {
 
 #### Example Secure Code
 
-Don’t return `CostructorRef` in the `mint` function:
+Don’t return `ConstructorRef` in the `mint` function:
 
 ```move filename="constructor_ref_secure.move"
 module 0x42::example {
-  use std::string::utf8;
+  use std::option;
+  use std::string;
+  use aptos_token_objects::token;
 
   public fun mint(creator: &signer) {
-    let constructor_ref = token::create_named_token(
+    let _constructor_ref = token::create_named_token(
         creator,
         string::utf8(b"Collection Name"),
-        string::utf8(b"Collection Description"),
+        string::utf8(b"Token Description"),
         string::utf8(b"Token"),
         option::none(),
         string::utf8(b"https://mycollection/token.jpeg"),
@@ -618,6 +689,9 @@ As `Monkey` and `Toad` belong to the same object account the result is that both
 
 ```move filename="object_accounts_insecure.move"
 module 0x42::example {
+  use std::signer;
+  use aptos_framework::object::{Self, Object};
+
   #[resource_group(scope = global)]
   struct ObjectGroup { }
 
@@ -628,14 +702,14 @@ module 0x42::example {
   struct Toad has store, key { }
 
   fun mint_two(sender: &signer, recipient: &signer) {
-    let constructor_ref = &object::create_object_from_account(sender);
+    let constructor_ref = &object::create_object(signer::address_of(sender));
     let sender_object_signer = object::generate_signer(constructor_ref);
     let sender_object_addr = object::address_from_constructor_ref(constructor_ref);
 
-    move_to(sender_object_signer, Monkey{});
-    move_to(sender_object_signer, Toad{});
-    let monkey_object: Object<Monkey> = object::address_to_object<Monkey>(sender_object_addr);
-    object::transfer<Monkey>(sender, monkey_object, signer::address_of(recipient));
+    move_to(&sender_object_signer, Monkey {});
+    move_to(&sender_object_signer, Toad {});
+    let toad_object: Object<Toad> = object::address_to_object<Toad>(sender_object_addr);
+    object::transfer<Toad>(sender, toad_object, signer::address_of(recipient));
   }
 }
 ```
@@ -646,6 +720,9 @@ In this example, objects should be stored at separate object accounts:
 
 ```move filename="object_accounts_secure.move"
 module 0x42::example {
+  use std::signer;
+  use aptos_framework::object::{Self, Object};
+
   #[resource_group(scope = global)]
   struct ObjectGroup { }
 
@@ -658,18 +735,18 @@ module 0x42::example {
   fun mint_two(sender: &signer, recipient: &signer) {
     let sender_address = signer::address_of(sender);
 
-    let constructor_ref_monkey = &object::create_object(sender_address);
-    let constructor_ref_toad = &object::create_object(sender_address);
+    let constructor_ref_monkey = object::create_object(sender_address);
+    let constructor_ref_toad = object::create_object(sender_address);
     let object_signer_monkey = object::generate_signer(&constructor_ref_monkey);
     let object_signer_toad = object::generate_signer(&constructor_ref_toad);
 
-    move_to(object_signer_monkey, Monkey{});
-    move_to(object_signer_toad, Toad{});
+    move_to(&object_signer_monkey, Monkey {});
+    move_to(&object_signer_toad, Toad {});
 
-    let object_address_monkey = signer::address_of(&object_signer_monkey);
+    let object_address_toad = signer::address_of(&object_signer_toad);
 
-    let monkey_object: Object<Monkey> = object::address_to_object<Monkey>(object_address_monkey);
-    object::transfer<Monkey>(sender, monkey_object, signer::address_of(recipient));
+    let toad_object: Object<Toad> = object::address_to_object<Toad>(object_address_toad);
+    object::transfer<Toad>(sender, toad_object, signer::address_of(recipient));
   }
 }
 ```
@@ -684,41 +761,55 @@ Front-running can undermine the fairness and integrity of a decentralized applic
 
 #### Example Insecure Code
 
-In a lottery scenario, users participate by selecting a number from 1 to 100. At a certain point, the game administrator invokes the function `set_winner_number` to set the winning number. Subsequently, in a separate transaction, the administrator reviews all player bets to determine the winner via `evaluate_bets_and_determine_winners`.
+In a lottery scenario, users participate by selecting a number from 1 to 100. At a certain point, the game administrator invokes the function `set_winning_number` to set the winning number. Subsequently, in a separate transaction, the administrator reviews all player bets to determine the winner via `evaluate_bets_and_determine_winners`.
 
-A front-runner observing the winning number set by `set_winner_number` could attempt to submit a late bet or modify an existing bet to match the winning number before `evaluate_bets_and_determine_winners` executes.
+A front-runner observing the winning number set by `set_winning_number` could attempt to submit a late bet or modify an existing bet to match the winning number before `evaluate_bets_and_determine_winners` executes.
 
 ```move filename="front_running_insecure.move"
 module 0x42::example {
-  struct LotteryInfo {
+  use std::signer;
+  use std::vector;
+  use aptos_std::smart_table::{Self, SmartTable};
+
+  struct LotteryInfo has key {
     winning_number: u8,
     is_winner_set: bool,
   }
 
-  struct Bets { }
+  struct Bet has copy, drop, store {
+    player: address,
+  }
+
+  // Maps each number to the bets placed on it.
+  struct Bets has key {
+    bets: SmartTable<u8, vector<Bet>>,
+  }
 
   public fun set_winning_number(admin: &signer, winning_number: u8) {
     assert!(signer::address_of(admin) == @admin, 0);
-    assert!(winning_number < 10, 0);
+    assert!(winning_number >= 1 && winning_number <= 100, 0);
     let lottery_info = LotteryInfo { winning_number, is_winner_set: true };
     move_to<LotteryInfo>(admin, lottery_info);
   }
 
   public fun evaluate_bets_and_determine_winners(admin: &signer) acquires LotteryInfo, Bets {
     assert!(signer::address_of(admin) == @admin, 0);
-    let lottery_info = borrow_global<LotteryInfo>(admin);
-    assert(lottery_info.is_winner_set, 1);
+    let lottery_info = borrow_global<LotteryInfo>(@admin);
+    assert!(lottery_info.is_winner_set, 1);
 
-    let bets = borrow_global<Bets>(admin);
+    let bets = borrow_global<Bets>(@admin);
     let winners: vector<address> = vector::empty();
 
-    let winning_bets_option = smart_table::borrow_with_default(&bets.bets, lottery_info.winning_number, &vector::empty());
+    let no_bets = vector::empty();
+    let winning_bets = smart_table::borrow_with_default(&bets.bets, lottery_info.winning_number, &no_bets);
 
-    vector::iter(winning_bets_option, |bet| {
-       vector::push_back(&mut winners, bet.player);
+    vector::for_each_ref(winning_bets, |bet| {
+      vector::push_back(&mut winners, bet.player);
     });
     distribute_rewards(&winners);
   }
+
+  fun distribute_rewards(_winners: &vector<address>) { /* ... */ }
 }
 ```
 
@@ -728,14 +819,14 @@ An effective strategy to avoid front-running could be implementing a `finalize_l
 
 ```move filename="front_running_secure.move"
 module 0x42::example {
-  public fun finalize_lottery(admin: &signer, winning_number: u64) {
-    set_winner_number(admin, winning_number);
+  public fun finalize_lottery(admin: &signer, winning_number: u8) {
+    set_winning_number(admin, winning_number);
     evaluate_bets_and_determine_winners(admin);
   }
 
-  fun set_winning_number(admin: &signer, winning_number: u64) { }
+  fun set_winning_number(_admin: &signer, _winning_number: u8) { /* ... */ }
 
-  fun evaluate_bets_and_determine_winners(admin: &signer) acquires LotteryInfo, Bets { }
+  fun evaluate_bets_and_determine_winners(_admin: &signer) { /* ... */ }
 }
 ```
 
@@ -765,6 +856,10 @@ However, users have the freedom to create an `Object<Metadata>` with any symbol 
 
 ```move filename="token_collision_insecure.move"
 module 0x42::example {
+  use std::string;
+  use aptos_framework::fungible_asset::{Self, Metadata};
+  use aptos_framework::object::{Self, Object};
+
   public fun get_pool_address(token_1: Object<Metadata>, token_2: Object<Metadata>): address {
     let token_symbol = string::utf8(b"LP-");
     string::append(&mut token_symbol, fungible_asset::symbol(token_1));
@@ -782,6 +877,11 @@ module 0x42::example {
 
 ```move filename="token_collision_secure.move"
 module 0x42::example {
+  use std::bcs;
+  use std::vector;
+  use aptos_framework::fungible_asset::Metadata;
+  use aptos_framework::object::{Self, Object};
+
   public fun get_pool_address(token_1: Object<Metadata>, token_2: Object<Metadata>): address {
     let seeds = vector[];
     vector::append(&mut seeds, bcs::to_bytes(&object::object_address(&token_1)));
@@ -807,25 +907,35 @@ Example of how to integrate a pause functionality
 
 ```move filename="pause_functionality.move"
 module 0x42::example {
-  struct State {
+  use std::signer;
+
+  const ERR_NOT_ADMIN: u64 = 1;
+  const ERR_PAUSED: u64 = 2;
+
+  struct State has key {
     is_paused: bool,
   }
 
-  public entry fun pause_protocol(admin: &signer) {
+  // Runs once, when the module is first published at @protocol_address.
+  fun init_module(publisher: &signer) {
+    move_to(publisher, State { is_paused: false });
+  }
+
+  public entry fun pause_protocol(admin: &signer) acquires State {
     assert!(signer::address_of(admin) == @protocol_address, ERR_NOT_ADMIN);
     let state = borrow_global_mut<State>(@protocol_address);
     state.is_paused = true;
   }
 
-  public entry fun resume_protocol(admin: &signer) {
+  public entry fun resume_protocol(admin: &signer) acquires State {
     assert!(signer::address_of(admin) == @protocol_address, ERR_NOT_ADMIN);
     let state = borrow_global_mut<State>(@protocol_address);
     state.is_paused = false;
   }
 
-  public fun main(user: &signer) {
+  public fun main(_user: &signer) acquires State {
     let state = borrow_global<State>(@protocol_address);
-    assert!(!state.is_paused, 0);
+    assert!(!state.is_paused, ERR_PAUSED);
     // ...
   }
 }
@@ -851,8 +961,15 @@ If a `public` function directly or indirectly invokes the randomness API, a mali
 
 ```move filename="randomness_example.move"
 module user::lottery {
+    struct WIN has key {}
+
     fun mint_to_user(user: &signer) {
         move_to(user, WIN {});
+    }
+
+    #[view]
+    public fun has_won(user: address): bool {
+        exists<WIN>(user)
     }
 
     #[lint::allow_unsafe_randomness]
@@ -869,9 +986,16 @@ In this example, the `play` function is `public`, allowing it to be composed wit
 
 ```move filename="randomness_example.move"
 module attacker::exploit {
+    use std::signer::address_of;
+    use user::lottery;
+
+    const ENOT_WON: u64 = 1;
+
+    #[randomness]
     entry fun exploit(attacker: &signer) {
-        @user::lottery::play(attacker);
-        assert!(exists<@user::lottery::WIN>(address_of(attacker)));
+        lottery::play(attacker);
+        // Abort, and so revert the transaction, unless the attacker won.
+        assert!(lottery::has_won(address_of(attacker)), ENOT_WON);
     }
 }
 ```
@@ -882,11 +1006,13 @@ To resolve the possible issue, is sufficient to set the visibility of all functi
 
 ```move filename="randomness_example.move"
 module user::lottery {
+    struct WIN has key {}
+
     fun mint_to_user(user: &signer) {
         move_to(user, WIN {});
     }
 
-    #[lint::allow_unsafe_randomness]
+    #[randomness]
     entry fun play(user: &signer) {
         let random_value = aptos_framework::randomness::u64_range(0, 100);
         if (random_value == 42) {
@@ -904,24 +1030,36 @@ When different code paths in a function consume different amounts of gas, an att
 
 ```move filename="randomness_example.move"
 module user::lottery {
+    use std::signer::address_of;
+    use aptos_framework::fungible_asset::Metadata;
+    use aptos_framework::object::{Self, Object};
+    use aptos_framework::primary_fungible_store;
 
-    //transfer 10 aptos from admin to user
+    // 1 APT = 10^8 Octas
+    const ONE_APT: u64 = 100_000_000;
+
+    fun get_aptos_metadata(): Object<Metadata> {
+        object::address_to_object<Metadata>(@0xa)
+    }
+
+    fun get_admin_signer(): signer { /* ... */ abort 0 }
+
+    // Transfer 10 APT from admin to user.
     fun win(user: &signer) {
         let admin_signer = &get_admin_signer();
         let aptos_metadata = get_aptos_metadata();
-        primary_fungible_store::transfer(admin_signer, aptos_metadata, address_of(user),10);
+        primary_fungible_store::transfer(admin_signer, aptos_metadata, address_of(user), 10 * ONE_APT);
     }
 
-    //transfer 10 aptos from user to admin, then 1 aptos from admin to fee_admin
+    // Transfer 10 APT from user to admin, then 1 APT from admin to fee_admin.
     fun lose(user: &signer) {
-
-        //user to admin
+        // User to admin
         let aptos_metadata = get_aptos_metadata();
-        primary_fungible_store::transfer(user, aptos_metadata, @admin, 10);
+        primary_fungible_store::transfer(user, aptos_metadata, @admin, 10 * ONE_APT);
 
-        //admin to fee_admin
+        // Admin to fee_admin
         let admin_signer = &get_admin_signer();
-        primary_fungible_store::transfer(admin_signer, aptos_metadata, @fee_admin, 1);
+        primary_fungible_store::transfer(admin_signer, aptos_metadata, @fee_admin, ONE_APT);
     }
 
     #[randomness]
@@ -946,8 +1084,6 @@ There are different ways to secure the code:
 1. Ensure better outcomes use more or the same gas as worse outcomes.
 2. Allow only admin addresses to invoke the randomness API.
 3. Ensure entry functions work regardless of random outcomes. This can be handled by committing the random result, then using the random result to provide the action in a different transaction. Avoid immediate actions based on randomness for consistent gas use.
-
-> We will be providing more functionality in the future, to allow for more complex code to be able to be safe against undergasing attacks.
 
 ## Reentrancy
 
@@ -1037,7 +1173,8 @@ Example: capturing a storable voucher resource, then currying a persistent funct
 
 ```move filename="voucher_example.move"
 module example::vouchers {
-    use std::signer;
+    use aptos_framework::fungible_asset::Metadata;
+    use aptos_framework::object::Object;
 
     // Concrete resource with store ability; identity and contents are fixed at capture time
     struct Voucher has store {
@@ -1046,13 +1183,14 @@ module example::vouchers {
     }
 
     // Persistent, via public, function so the resulting FV can have `store`
-    public fun redeem(to: address, v: Voucher) {
+    public fun redeem(_to: address, v: Voucher) {
         // Redeem using the fixed metadata/amount in the voucher
+        let Voucher { metadata: _, amount: _ } = v;
         // e.g., withdraw/deposit at this point
     }
 
     // Produces a storable FV that closes over a concrete Voucher
-    public fun build_redeemer(v: Voucher): |address| {
+    public fun build_redeemer(v: Voucher): |address| has store {
         |to| redeem(to, v)
     }
 }
@@ -1062,6 +1200,10 @@ Case: `FungibleAsset` (non-storable capture). If you capture a `FungibleAsset`, 
 
 ```move filename="fungible_asset_case.move"
 module example::fa_case {
+    use aptos_framework::fungible_asset::{FungibleAsset, Metadata};
+    use aptos_framework::object::Object;
+    use aptos_framework::primary_fungible_store;
+
     // Pattern B: Pass FA as an argument to a function value (no capture)
     public fun with_handler(
         owner: &signer,
@@ -1129,7 +1271,7 @@ module example::account {
 
     const ENOT_ENOUGH_BALANCE: u64 = 1;
 
-    public struct Grant has drop {}
+    struct Grant has drop {}
 
     public(friend) fun grant(): Grant {
         Grant {}
@@ -1192,14 +1334,16 @@ By altering, or [prefixing](/build/smart-contracts/move-security-guidelines#immu
 
 ```move filename="attacker.move"
 module attacker::exploit {
-    use 0x42::example;
+    use std::option;
+    use example::example;
+
     entry fun start(attacker: &signer) {
         example::withdraw_operations(
             attacker,
-            None,
+            option::none(),
             10,
-            |account, recipient, grant, amount| example::withdraw(
-                attacker, recipient, grant, 100_000_000
+            |account, recipient, grant, _amount| example::withdraw(
+                account, recipient, grant, 100_000_000
             )
         );
     }
@@ -1218,7 +1362,7 @@ module example::account {
     const ENOT_ENOUGH_BALANCE: u64 = 1;
 
     // Notice that the grant is not droppable to ensure it used, but we can allow it to be stored.
-    public struct Grant {
+    struct Grant {
         account: address,
         amount: u64
     } // might capture other information like the asset type.
@@ -1234,8 +1378,9 @@ module example::account {
         1_000
     }
 
-    public(friend) fun transfer(_to: address, _grant: Grant) {
-        /* transfer the amount of the grant to the recipient and destroy the grant */
+    public(friend) fun transfer(_to: address, grant: Grant) {
+        let Grant { account: _, amount: _ } = grant; // Destroy the grant.
+        /* transfer the amount of the grant to the recipient */
     }
 
     public(friend) fun has_grant(_g: &Grant): bool {

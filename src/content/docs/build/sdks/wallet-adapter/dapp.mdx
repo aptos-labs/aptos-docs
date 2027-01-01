@@ -36,11 +36,11 @@ This provides a standard interface for using all Aptos wallets, and allows new w
      - The `network` property set to the network your dapp works with
      - The `aptosApiKeys` property set to the generated Api Key for the specified network
 
-     | Field         | Description                                                                                                                                                                                                                               | Example                                                                  |
-     | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-     | `autoConnect` | A prop indicates whether the dapp should auto connect with the most recently connected wallet on page reload.                                                                                                                             | `true`                                                                   |
-     | `dappConfig`  | Specify an alternate network to work on. This prop only works for wallets which are NOT chrome extensions. If set, this object must include the name of the network the app is connected to. The object may include a aptosConnectDappId. | `{ network: 'mainnet', aptosApiKeys:{}, aptosConnectDappId: undefined }` |
-     | `onError`     | A callback function to fire when the adapter throws an error.                                                                                                                                                                             | `(error) => { console.log("error", error); }`                            |
+     | Field         | Description                                                                                                                          | Example                                                                             |
+     | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+     | `autoConnect` | A prop indicates whether the dapp should auto connect with the most recently connected wallet on page reload.                        | `true`                                                                              |
+     | `dappConfig`  | Set the dapp network and optional API keys. Use `petraWeb` to configure the built-in Petra Web wallets (for example, the dapp name). | `{ network: Network.MAINNET, aptosApiKeys: {}, petraWeb: { dappName: "My dapp" } }` |
+     | `onError`     | A callback function to fire when the adapter throws an error.                                                                        | `(error) => { console.log("error", error); }`                                       |
 
      #### Full Example
 
@@ -135,19 +135,18 @@ See the next.js example dapp for a demonstration of how these components are use
 `wallets` is a list of available wallets, including standard supported ones, each with name, URL, icon, readiness state, and AIP62 standard compliance indication.
 
 ```tsx filename="WalletDisplayDemo.tsx"
-import { useWallet } from '@aptos-labs/wallet-adapter-react';
+import { useWallet } from "@aptos-labs/wallet-adapter-react";
 
-const displayInstalledWalletsDemo = () => {
-
+export function InstalledWalletsDemo() {
   const { wallets } = useWallet();
-  
+
   return (
     <div>
-      {wallets.map(wallet => {
-        return <p>{wallet.name}</p>
-      })}
+      {wallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
+      ))}
     </div>
-  )
+  );
 }
 ```
 
@@ -156,36 +155,36 @@ const displayInstalledWalletsDemo = () => {
 Following AIP-62, the adapter uses an event-based communication model between a wallet and a dapp. This means only wallets installed in the user's browser are detected automatically and available for use.
 To support the full Aptos wallet ecosystem, the adapter maintains a registry of supported wallets—allowing dapps to also display uninstalled wallets. It also exposes a utility function to easily manage all wallets.
 
+The following examples use `@aptos-labs/wallet-adapter-react` 10.2.0. When upgrading from an older version, replace `aptosConnectWallets` with `petraWebWallets`.
+
 ```tsx filename="WalletDisplayDemo.tsx"
-import { useWallet, groupAndSortWallets } from '@aptos-labs/wallet-adapter-react';
+import { useWallet, groupAndSortWallets } from "@aptos-labs/wallet-adapter-react";
 
-const displayAllWalletsDemo = () => {
+export function AllWalletsDemo() {
+  const { wallets, notDetectedWallets } = useWallet();
+  const { petraWebWallets, availableWallets, installableWallets } =
+    groupAndSortWallets([...wallets, ...notDetectedWallets]);
 
-  const { wallets = [], notDetectedWallets = [] } = useWallet();
-
-  const { aptosConnectWallets, availableWallets, installableWallets } =
-    groupAndSortWallets(
-      [...wallets, ...notDetectedWallets] 
-    );
-  
   return (
     <div>
-      /** Wallets that use social login to create an account on the blockchain */
-      {aptosConnectWallets.map((aptosConnectwallet) => (
-        return <p>{aptosConnectwallet.name}</p>
+      {/* Petra Web wallets with social login */}
+      {petraWebWallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
       ))}
-      /** Wallets that are currently installed or loadable. */
-      {availableWallets.map((availableWallet) => (
-        return <p>{availableWallet.name}</p>
+      {/* Installed or loadable wallets */}
+      {availableWallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
       ))}
-      /** Wallets that are NOT currently installed or loadable. */
-      {installableWallets.map((installableWallet) => (
-        return <p>{installableWallet.name}</p>
+      {/* Wallets that require installation */}
+      {installableWallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
       ))}
     </div>
-  )
+  );
 }
 ```
+
+If you configure wallet fallbacks, `groupAndSortWallets` also returns uninstalled wallets with a fallback in `availableWalletsWithFallbacks`. This example does not configure fallbacks, so that group is empty.
 
 ### `connect()` and `disconnect()`
 
@@ -516,34 +515,28 @@ To render wallets with `deeplinkProvider` support in your dapp—assuming you're
 <Steps>
   1. Retrieve all compatible wallets and group them by wallet type
 
-     ```tsx filename="WalletDisplayDemo.tsx"
-     import { useWallet, groupAndSortWallets } from '@aptos-labs/wallet-adapter-react';
+     ```tsx filename="MobileWalletDisplayDemo.tsx"
+     import { useWallet, groupAndSortWallets } from "@aptos-labs/wallet-adapter-react";
+     import { WalletItemComponent } from "./WalletItemComponent";
 
-     const displayAllWalletsDemo = () => {
+     export function MobileWalletDisplayDemo() {
+       const { wallets, notDetectedWallets } = useWallet();
+       const { petraWebWallets, availableWallets, installableWallets } =
+         groupAndSortWallets([...wallets, ...notDetectedWallets]);
 
-       const { wallets = [], notDetectedWallets = [] } = useWallet();
-
-       const { aptosConnectWallets, availableWallets, installableWallets } =
-         groupAndSortWallets(
-           [...wallets, ...notDetectedWallets] 
-         );
-       
        return (
          <div>
-           /** Wallets that use social login to create an account on the blockchain */
-           {aptosConnectWallets.map((aptosConnectwallet) => (
-             <WalletItemComponent wallet={aptosConnectwallet}/>
+           {petraWebWallets.map((wallet) => (
+             <WalletItemComponent key={wallet.name} wallet={wallet} />
            ))}
-           /** Wallets that are currently installed or loadable. */
-           {availableWallets.map((availableWallet) => (
-             <WalletItemComponent wallet={availableWallets}/>
+           {availableWallets.map((wallet) => (
+             <WalletItemComponent key={wallet.name} wallet={wallet} />
            ))}
-           /** Wallets that are NOT currently installed or loadable. */
-           {installableWallets.map((installableWallet) => (
-             <WalletItemComponent wallet={installableWallets}/>
+           {installableWallets.map((wallet) => (
+             <WalletItemComponent key={wallet.name} wallet={wallet} />
            ))}
          </div>
-       )
+       );
      }
      ```
 
@@ -551,32 +544,37 @@ To render wallets with `deeplinkProvider` support in your dapp—assuming you're
 
   2. Display uninstalled wallets with deep link support in mobile view.
 
-     To ensure we display only wallets that support deep linking on mobile, we can check both for `deepLinkProvider` support and the current view type.
+     To ensure we display only wallets that support deep linking on mobile, we can check both for `deeplinkProvider` support and the current view type.
 
      In the component that renders each wallet:
 
      ```tsx filename="WalletItemComponent.tsx"
-     import { useWallet, WalletReadyState } from '@aptos-labs/wallet-adapter-react';
+     import {
+       type AdapterWallet,
+       type AdapterNotDetectedWallet,
+       isInstalledOrLoadable,
+       isRedirectable,
+       useWallet,
+     } from "@aptos-labs/wallet-adapter-react";
 
-     const WalletItemComponent = (wallet) => {
-
+     export function WalletItemComponent({
+       wallet,
+     }: {
+       wallet: AdapterWallet | AdapterNotDetectedWallet;
+     }) {
        const { connect } = useWallet();
 
-       // On mobile, extension wallets will never have a state of `Installed`
-       const isWalletReady = wallet.readyState === WalletReadyState.Installed;
+       if (!isInstalledOrLoadable(wallet)) {
+         if (!isRedirectable()) {
+           return <a href={wallet.url}>Install {wallet.name}</a>;
+         }
+         if (!("deeplinkProvider" in wallet && wallet.deeplinkProvider)) {
+           return null;
+         }
+       }
 
-       // Check if the wallet supports mobile deep linking.
-       const mobileSupport =
-         "deeplinkProvider" in wallet && wallet.deeplinkProvider;
-
-       // If the wallet is not installed, the user is in a redirectable view (i.e., mobile browser but not an in-app browser), 
-       // and the wallet does not support deep linking—do not display the wallet.
-       if (!isWalletReady && isRedirectable() && !mobileSupport) return null;
-
-       // Otherwise, display the wallet
-       return (
-         <Button onClick={connect(wallet)}>{wallet.name}</Button>
-       )
+       // On mobile, connect also handles redirecting to a supported wallet.
+       return <button onClick={() => connect(wallet.name)}>{wallet.name}</button>;
      }
      ```
 

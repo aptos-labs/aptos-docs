@@ -33,11 +33,11 @@ Aptos 提供 React Provider 和 Context，用于将 Aptos 钱包连接到你的 
         - 将 network 属性设为 dApp 使用的网络。
         - 将 aptosApiKeys 属性设为为该网络生成的 API Key。
 
-     | 字段          | 说明                                                                        | 示例                           |
-     | ----------- | ------------------------------------------------------------------------- | ---------------------------- |
-     | autoConnect | 指定 dApp 是否应在页面重新加载时自动连接最近一次连接的钱包。                                         | true                         |
-     | dappConfig  | 指定要使用的其他网络。仅适用于非 Chrome 扩展钱包。设置后对象必须包含应用所连接的网络名称，也可包含 aptosConnectDappId。 | 网络、API Key 和可选的 dApp ID 配置对象 |
-     | onError     | 适配器抛出错误时触发的回调函数。                                                          | 错误回调函数                       |
+     | 字段          | 说明                                                                        | 示例                                                                                  |
+     | ----------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+     | autoConnect | 指定 dApp 是否应在页面重新加载时自动连接最近一次连接的钱包。                                         | true                                                                                |
+     | dappConfig  | 指定 dApp 所用的网络及可选的 API Key。内置 Petra Web 钱包的选项（例如 dApp 名称）通过 `petraWeb` 配置。 | `{ network: Network.MAINNET, aptosApiKeys: {}, petraWeb: { dappName: "My dapp" } }` |
+     | onError     | 适配器抛出错误时触发的回调函数。                                                          | 错误回调函数                                                                              |
 
      #### 完整示例
 
@@ -132,19 +132,18 @@ _这些函数的实现位置请参阅 [wallet-adapter-core](https://github.com/a
 wallets 是可用钱包列表，包含名称、URL、图标、就绪状态和 AIP62 标准兼容性。
 
 ```tsx filename="WalletDisplayDemo.tsx"
-import { useWallet } from '@aptos-labs/wallet-adapter-react';
+import { useWallet } from "@aptos-labs/wallet-adapter-react";
 
-const displayInstalledWalletsDemo = () => {
-
+export function InstalledWalletsDemo() {
   const { wallets } = useWallet();
 
   return (
     <div>
-      {wallets.map(wallet => {
-        return <p>{wallet.name}</p>
-      })}
+      {wallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
+      ))}
     </div>
-  )
+  );
 }
 ```
 
@@ -152,36 +151,36 @@ const displayInstalledWalletsDemo = () => {
 
 遵循 AIP-62，适配器通过钱包和 dApp 之间基于事件的通信模型工作。因此，只有用户浏览器中已安装的钱包会被自动发现并可供使用。为支持完整的 Aptos 钱包生态，适配器维护了受支持钱包注册表，让 dApp 也能展示未安装的钱包，并公开用于便捷管理所有钱包的工具函数。
 
+以下示例适用于 `@aptos-labs/wallet-adapter-react` 10.2.0。升级自旧版时，请将 `aptosConnectWallets` 字段替换为 `petraWebWallets`。
+
 ```tsx filename="WalletDisplayDemo.tsx"
-import { useWallet, groupAndSortWallets } from '@aptos-labs/wallet-adapter-react';
+import { useWallet, groupAndSortWallets } from "@aptos-labs/wallet-adapter-react";
 
-const displayAllWalletsDemo = () => {
-
-  const { wallets = [], notDetectedWallets = [] } = useWallet();
-
-  const { aptosConnectWallets, availableWallets, installableWallets } =
-    groupAndSortWallets(
-      [...wallets, ...notDetectedWallets]
-    );
+export function AllWalletsDemo() {
+  const { wallets, notDetectedWallets } = useWallet();
+  const { petraWebWallets, availableWallets, installableWallets } =
+    groupAndSortWallets([...wallets, ...notDetectedWallets]);
 
   return (
     <div>
-      /** Wallets that use social login to create an account on the blockchain */
-      {aptosConnectWallets.map((aptosConnectwallet) => (
-        return <p>{aptosConnectwallet.name}</p>
+      {/* Petra Web wallets with social login */}
+      {petraWebWallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
       ))}
-      /** Wallets that are currently installed or loadable. */
-      {availableWallets.map((availableWallet) => (
-        return <p>{availableWallet.name}</p>
+      {/* Installed or loadable wallets */}
+      {availableWallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
       ))}
-      /** Wallets that are NOT currently installed or loadable. */
-      {installableWallets.map((installableWallet) => (
-        return <p>{installableWallet.name}</p>
+      {/* Wallets that require installation */}
+      {installableWallets.map((wallet) => (
+        <p key={wallet.name}>{wallet.name}</p>
       ))}
     </div>
-  )
+  );
 }
 ```
+
+如果配置了备用钱包，`groupAndSortWallets` 还会通过 `availableWalletsWithFallbacks` 返回对应的未安装钱包。上述示例未配置备用钱包，因此该分组为空。
 
 ### connect() 和 disconnect()
 
@@ -511,34 +510,28 @@ const onSignAndSubmitBCSTransaction = async () => {
 <Steps>
   1. 获取所有兼容钱包，并按钱包类型分组。
 
-     ```tsx filename="WalletDisplayDemo.tsx"
-     import { useWallet, groupAndSortWallets } from '@aptos-labs/wallet-adapter-react';
+     ```tsx filename="MobileWalletDisplayDemo.tsx"
+     import { useWallet, groupAndSortWallets } from "@aptos-labs/wallet-adapter-react";
+     import { WalletItemComponent } from "./WalletItemComponent";
 
-     const displayAllWalletsDemo = () => {
-
-       const { wallets = [], notDetectedWallets = [] } = useWallet();
-
-       const { aptosConnectWallets, availableWallets, installableWallets } =
-         groupAndSortWallets(
-           [...wallets, ...notDetectedWallets]
-         );
+     export function MobileWalletDisplayDemo() {
+       const { wallets, notDetectedWallets } = useWallet();
+       const { petraWebWallets, availableWallets, installableWallets } =
+         groupAndSortWallets([...wallets, ...notDetectedWallets]);
 
        return (
          <div>
-           /** Wallets that use social login to create an account on the blockchain */
-           {aptosConnectWallets.map((aptosConnectwallet) => (
-             <WalletItemComponent wallet={aptosConnectwallet}/>
+           {petraWebWallets.map((wallet) => (
+             <WalletItemComponent key={wallet.name} wallet={wallet} />
            ))}
-           /** Wallets that are currently installed or loadable. */
-           {availableWallets.map((availableWallet) => (
-             <WalletItemComponent wallet={availableWallets}/>
+           {availableWallets.map((wallet) => (
+             <WalletItemComponent key={wallet.name} wallet={wallet} />
            ))}
-           /** Wallets that are NOT currently installed or loadable. */
-           {installableWallets.map((installableWallet) => (
-             <WalletItemComponent wallet={installableWallets}/>
+           {installableWallets.map((wallet) => (
+             <WalletItemComponent key={wallet.name} wallet={wallet} />
            ))}
          </div>
-       )
+       );
      }
      ```
 
@@ -546,32 +539,37 @@ const onSignAndSubmitBCSTransaction = async () => {
 
   2. 在移动端视图中展示支持深度链接的未安装钱包。
 
-     为确保仅展示支持移动端深度链接的钱包，可以同时检查 deepLinkProvider 支持情况和当前视图类型。
+     为确保仅展示支持移动端深度链接的钱包，可以同时检查 `deeplinkProvider` 支持情况和当前视图类型。
 
      在渲染每个钱包的组件中：
 
      ```tsx filename="WalletItemComponent.tsx"
-     import { useWallet, WalletReadyState } from '@aptos-labs/wallet-adapter-react';
+     import {
+       type AdapterWallet,
+       type AdapterNotDetectedWallet,
+       isInstalledOrLoadable,
+       isRedirectable,
+       useWallet,
+     } from "@aptos-labs/wallet-adapter-react";
 
-     const WalletItemComponent = (wallet) => {
-
+     export function WalletItemComponent({
+       wallet,
+     }: {
+       wallet: AdapterWallet | AdapterNotDetectedWallet;
+     }) {
        const { connect } = useWallet();
 
-       // On mobile, extension wallets will never have a state of `Installed`
-       const isWalletReady = wallet.readyState === WalletReadyState.Installed;
+       if (!isInstalledOrLoadable(wallet)) {
+         if (!isRedirectable()) {
+           return <a href={wallet.url}>Install {wallet.name}</a>;
+         }
+         if (!("deeplinkProvider" in wallet && wallet.deeplinkProvider)) {
+           return null;
+         }
+       }
 
-       // Check if the wallet supports mobile deep linking.
-       const mobileSupport =
-         "deeplinkProvider" in wallet && wallet.deeplinkProvider;
-
-       // If the wallet is not installed, the user is in a redirectable view (i.e., mobile browser but not an in-app browser),
-       // and the wallet does not support deep linking—do not display the wallet.
-       if (!isWalletReady && isRedirectable() && !mobileSupport) return null;
-
-       // Otherwise, display the wallet
-       return (
-         <Button onClick={connect(wallet)}>{wallet.name}</Button>
-       )
+       // On mobile, connect also handles redirecting to a supported wallet.
+       return <button onClick={() => connect(wallet.name)}>{wallet.name}</button>;
      }
      ```
 

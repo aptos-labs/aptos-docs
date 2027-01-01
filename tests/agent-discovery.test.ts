@@ -538,13 +538,13 @@ describe("committed middleware.js bundle", () => {
   const bundle = readText("middleware.js");
 
   it("uses the fixed /zh matcher (not the broken /zh$)", () => {
-    // scripts/generate-middleware-function.js copies the repo-root
-    // middleware.js into the Vercel deploy bundle, so the committed file
-    // must track src/vercel-middleware.ts. Bundle freshness is enforced at
-    // build time by the writeBundle hook in scripts/generate-middleware.js
-    // (Vite plugin auto-copies the bundled output to the repo root). This
-    // assertion catches the most common drift — the `/zh$` matcher bug we
-    // shipped before — without coupling to specific middleware bodies.
+    // Vercel's Routing Middleware ships the repo-root middleware.js directly,
+    // so the committed file must track src/vercel-middleware.ts. Bundle
+    // freshness is enforced at build time by the writeBundle hook in
+    // scripts/generate-middleware.js (Vite plugin auto-copies the bundled
+    // output to the repo root). This assertion catches the most common drift —
+    // the `/zh$` matcher bug we shipped before — without coupling to specific
+    // middleware bodies.
     expect(bundle).toContain('"/zh"');
     expect(bundle).not.toContain('"/zh$"');
   });

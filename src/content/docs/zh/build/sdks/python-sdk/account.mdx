@@ -1,6 +1,6 @@
 ---
 title: "Python SDK：创建和管理账户"
-description: "了解如何使用 Python SDK 通过 Ed25519、Secp256k1、SLH-DSA-SHA2-128s 和助记词派生生成、注资和管理 Aptos 账户"
+description: "了解如何使用 Python SDK 通过 Ed25519、Secp256k1、SLH-DSA-SHA2-128s、ML-DSA-44 和助记词派生生成、注资和管理 Aptos 账户"
 sidebar:
   label: "账户"
 ---
@@ -12,7 +12,8 @@ Python SDK 提供多种生成账户凭据的方式，可使用：
 - `Account.generate()` 用于新的 Ed25519 账户
 - `Account.generate_secp256k1()` 用于新的 Secp256k1 账户
 - `Account.generate_slh_dsa_sha2_128s()` 用于新的后量子 SLH-DSA-SHA2-128s 账户（`aptos-sdk` `0.13.0+`）
-- `MultiKeyAccount(...)` 用于混合 Ed25519 / Secp256k1 / SLH-DSA-SHA2-128s 的 K-of-N 多密钥账户（`aptos-sdk` `0.13.0+`）
+- `Account.generate_ml_dsa_44()` 用于新的后量子 ML-DSA-44（FIPS 204）账户
+- `MultiKeyAccount(...)` 用于混合 Ed25519 / Secp256k1 / SLH-DSA-SHA2-128s / ML-DSA-44 的 K-of-N 多密钥账户（`aptos-sdk` `0.13.0+`）
 - `Account.from_private_key(...)` 从现有密钥恢复
 - `Account.from_mnemonic(...)` 从 BIP-39 助记词派生
 
@@ -89,7 +90,7 @@ account_1 = Account.from_mnemonic(phrase, path="m/44'/637'/1'/0'/0'")
 
 ### 多密钥账户
 
-从 `aptos-sdk` `0.13.0`（`aptos_sdk.v2` `0.2.0`）起，可使用 `MultiKeyAccount` 创建混合 Ed25519、Secp256k1 与后量子 SLH-DSA-SHA2-128s 密钥的 K-of-N 账户（旧版 `aptos_sdk` v1 也在 `0.13.0` 中新增了 SLH-DSA-SHA2-128s 与 MultiKey 支持）：
+从 `aptos-sdk` `0.13.0`（`aptos_sdk.v2` `0.2.0`）起，可使用 `MultiKeyAccount` 创建混合 Ed25519、Secp256k1 与后量子 SLH-DSA-SHA2-128s 或 ML-DSA-44 密钥的 K-of-N 账户（旧版 `aptos_sdk` v1 同样支持包含后量子方案的 MultiKey）：
 
 ```python
 from aptos_sdk.v2 import MultiKeyAccount
@@ -141,4 +142,34 @@ derived_pq_1 = Account.from_mnemonic(
 
 <Aside type="note">
   SLH-DSA-SHA2-128s 助记词派生仅在 `aptos_sdk.v2`（`aptos-sdk` `0.13.1+` 内置 `0.2.1+`，不包含旧版 `aptos_sdk` v1）中提供，遵循 AIP-137 SLIP-0010（主密钥 `"SLH-DSA-SHA2-128s seed"`），要求严格的 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。此外，SLH-DSA-SHA2-128s 交易的链上验签要求目标网络已启用 Aptos 功能标志 `107`。
+</Aside>
+
+## 后量子账户（ML-DSA-44）
+
+Python SDK 在 `aptos_sdk.v2` 以及旧版 `aptos_sdk` v1 中均支持后量子 **ML-DSA-44**（[FIPS 204](/zh/network/blockchain/accounts#后量子-ml-dsa-44fips-204)）账户。ML-DSA-44 直接使用核心依赖 `cryptography>=50.0.2`（`cryptography.hazmat.primitives.asymmetric.mldsa`，OpenSSL 3.5+，官方 `cryptography` wheel 已内置），因此**无需安装任何可选 `pip` 扩展**。
+
+```python
+from aptos_sdk.v2 import Account
+from aptos_sdk.v2.crypto import MlDsa44PrivateKey
+
+# 生成新的 ML-DSA-44 账户
+pq_account = Account.generate_ml_dsa_44()
+
+# 从 32 字节十六进制种子或 AIP-80 字符串（"ml-dsa-44-priv-0x..."）恢复
+pq_key = MlDsa44PrivateKey.from_str("ml-dsa-44-priv-0x...")
+restored = Account.from_private_key(pq_key)
+
+# 从 BIP-39 英文助记词派生（默认路径 m/44'/637'/0'/0'/0'）
+derived_pq = Account.from_mnemonic(phrase, ml_dsa_44=True)
+derived_pq_1 = Account.from_mnemonic(
+    phrase,
+    path="m/44'/637'/0'/0'/1'",
+    ml_dsa_44=True,
+)
+```
+
+也可直接调用 `MlDsa44PrivateKey.from_derivation_path(path, phrase)` 派生私钥。在旧版 `aptos_sdk` v1 中，可使用 `Account.generate_ml_dsa_44()`、`Account.from_ml_dsa_44_mnemonic(phrase, path="m/44'/637'/0'/0'/0'")` 或 `aptos_sdk.ml_dsa_44.PrivateKey`。
+
+<Aside type="note">
+  ML-DSA-44 通过 OpenSSL 3.5+（`cryptography>=50.0.2`）采用带随机化的对冲签名。助记词派生在 `aptos_sdk.v2` 与 `aptos_sdk` v1 中均受支持，采用 SLIP-0010 硬化派生（主密钥 `"ML-DSA-44 seed"`，32 字节派生密钥直接作为 FIPS 204 种子），要求严格的 5 段全硬化 Aptos 路径（`m/44'/637'/a'/c'/i'`）并对 BIP-39 英文词表和校验和进行严格校验。ML-DSA-44 交易的链上验签要求目标网络已启用 Aptos 功能标志 `133`（`ML_DSA_44_SIGNATURE`）。
 </Aside>

@@ -54,14 +54,14 @@ await build({
         }
       },
       async writeBundle() {
-        // scripts/generate-middleware-function.js copies the repo-root
-        // middleware.js into the Vercel deploy bundle, so keep it in sync
-        // with the freshly built .vercel/output/middleware/middleware.js —
-        // otherwise any change to src/vercel-middleware.ts (ordering, new
-        // middleware, etc.) silently fails to ship until someone copies it
-        // manually. Format with Prettier so the committed file matches what
-        // developers see locally. Any failure here is fatal: we'd rather
-        // fail the build than ship a stale bundle.
+        // Vercel's Routing Middleware (proxy) ships the repo-root middleware.js
+        // directly, so keep it in sync with the freshly built
+        // .vercel/output/middleware/middleware.js — otherwise any change to
+        // src/vercel-middleware.ts (ordering, new middleware, etc.) silently
+        // fails to ship until someone copies it manually. Format with Prettier
+        // so the committed file matches what developers see locally. Any
+        // failure here is fatal: we'd rather fail the build than ship a stale
+        // bundle.
         const source = await readFile(path.join(outDir, "middleware.js"), "utf8");
         const prettierConfig = (await prettier.resolveConfig(rootMiddleware)) ?? {};
         const formatted = await prettier.format(source, {

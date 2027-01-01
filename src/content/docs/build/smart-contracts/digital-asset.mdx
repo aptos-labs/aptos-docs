@@ -38,9 +38,9 @@ This standard is implemented with two Objects:
 <ThemedImage
   alt="Digital Asset token and collection relationship"
   sources={{
-light: '~/images/digital-asset-light.svg',
-dark: '~/images/digital-asset-dark.svg',
-}}
+  light: '~/images/digital-asset-light.svg',
+  dark: '~/images/digital-asset-dark.svg',
+  }}
 />
 
 All `Token`s are required to have a reference to a parent `Collection`, but the parent `Collection` does **not** own the `Token`. Newly minted `Token`s are usually owned by the creator. From there, they can be transferred to other accounts.
@@ -64,8 +64,8 @@ To make a `Collection` with a fixed supply you can use `collection::create_fixed
 
 ```move filename="example.move"
 use aptos_token_objects::collection;
-use std::option::{Self, Option};
-use aptos_framework::string;
+use std::option;
+use std::string;
 
 public entry fun create_collection(creator: &signer) {
     let max_supply = 1000;
@@ -88,8 +88,9 @@ public entry fun create_collection(creator: &signer) {
 To create a `Collection` with unlimited supply you can use `collection::create_unlimited_collection`:
 
 ```move filename="example.move"
-use std::option::{Self, Option};
-use aptos_framework::string;
+use aptos_token_objects::collection;
+use std::option;
+use std::string;
 
 public entry fun create_collection(creator: &signer) {
     let royalty = option::none();
@@ -110,11 +111,12 @@ public entry fun create_collection(creator: &signer) {
 
 ### Customizing a `Collection`
 
-Since each `Collection` is a [Move Object](/build/smart-contracts/objects), you can customize it by generating permissions called `Ref`s. Each `Ref` allows you to modify an aspect of the Object later on. Beyond the normal [Object Refs](/build/smart-contracts/object/creating-objects), `Collection`s can also get a `MutatorRef` by calling `get_mutator_ref` like so:
+Since each `Collection` is a [Move Object](/build/smart-contracts/objects), you can customize it by generating permissions called `Ref`s. Each `Ref` allows you to modify an aspect of the Object later on. Beyond the normal [Object Refs](/build/smart-contracts/object/creating-objects), `Collection`s can also get a `MutatorRef` by calling `generate_mutator_ref` like so:
 
 ```move filename="example.move"
-use std::option::{Self, Option};
-use aptos_framework::string;
+use aptos_token_objects::collection;
+use std::option;
+use std::string;
 
 public entry fun create_collection(creator: &signer) {
     let royalty = option::none();
@@ -125,7 +127,7 @@ public entry fun create_collection(creator: &signer) {
         royalty,
         string::utf8(b"https://mycollection.com"),
     );
-    let mutator_ref = collection::get_mutator_ref(collection_constructor_ref);
+    let mutator_ref = collection::generate_mutator_ref(collection_constructor_ref);
     // Store the mutator ref somewhere safe
 }
 ```
@@ -137,8 +139,11 @@ public entry fun create_collection(creator: &signer) {
 You can further customize your `Collection` by adding more resources or functionalities via smart contract. For example, a `Collection` can track when it was created in order to limit when `Token`s can be minted like so:
 
 ```move filename="example.move"
-use std::option::{Self, Option};
-use aptos_framework::string;
+use aptos_framework::object;
+use aptos_framework::timestamp;
+use aptos_token_objects::collection;
+use std::option;
+use std::string;
 
 struct MyCollectionMetadata has key {
     creation_timestamp_secs: u64,
@@ -149,7 +154,7 @@ public entry fun create_collection(creator: &signer) {
     // Constructor ref is a non-storable struct returned when creating a new object.
     // It can generate an object signer to add resources to the collection object.
     let collection_constructor_ref = &collection::create_unlimited_collection(
-creator,
+        creator,
         string::utf8(b"My Collection Description"),
         string::utf8(b"My Collection"),
         royalty,
@@ -157,7 +162,7 @@ creator,
     );
     // Constructor ref can be exchanged for signer to add resources to the collection object.
     let collection_signer = &object::generate_signer(collection_constructor_ref);
-    move_to(collection_signer, MyCollectionMetadata { creation_timestamp_secs: timestamp::now_seconds() } })
+    move_to(collection_signer, MyCollectionMetadata { creation_timestamp_secs: timestamp::now_seconds() });
 }
 ```
 
@@ -178,17 +183,18 @@ There are a few ways to create a `Token`:
 
 ```move filename="example.move"
 use aptos_token_objects::token;
-use std::option::{Self, Option};
+use std::option;
+use std::string;
 
 public entry fun mint_token(creator: &signer) {
     let royalty = option::none();
     token::create_named_token(
         creator,
-        "Collection Name",
-        "Description",
-        "Token Name",
+        string::utf8(b"Collection Name"),
+        string::utf8(b"Description"),
+        string::utf8(b"Token Name"),
         royalty,
-        "https://mycollection.com/my-named-token.jpeg",
+        string::utf8(b"https://mycollection.com/my-named-token.jpeg"),
     );
 }
 ```
@@ -196,16 +202,18 @@ public entry fun mint_token(creator: &signer) {
 <Aside type="note">
   You can derive the address for named tokens by:
 
-  1. Concatenating the creator address, collection name and token name.
-  2. Doing a sha256 hash of that new string.
+  1. Concatenating the 32-byte creator address, the seed `{collection name}::{token name}`, and the byte `0xFE`.
+  2. Computing the SHA3-256 hash of those bytes.
+
+  On-chain, call `token::create_token_address(&creator, &collection_name, &token_name)`.
 </Aside>
 
 2. “Unnamed” tokens. These create unnamed _Objects_ (which **are** deletable) but still have a `Token` name. Because the Object address is not deterministic, you must use an Indexer to find the address for them.
 
 ```move filename="example.move"
 use aptos_token_objects::token;
-use std::option::{Self, Option};
-use aptos_framework::string;
+use std::option;
+use std::string;
 
 public entry fun mint_token(creator: &signer) {
     let royalty = option::none();
@@ -228,44 +236,44 @@ You can find the addresses of your recently created “unnamed” `Token`s by us
 
 <GraphQLEditor
   query={`query GetCollectionIdByName(
-  $creatorAddress: String!
-  $collectionName: String!
-) {
-  current_collections_v2(
-    where: {
-      creator_address: { _eq: $creatorAddress }
-      collection_name: { _eq: $collectionName }
-    }
+    $creatorAddress: String!
+    $collectionName: String!
   ) {
-    collection_name
-    collection_id
-  }
-}`}
+    current_collections_v2(
+      where: {
+        creator_address: { _eq: $creatorAddress }
+        collection_name: { _eq: $collectionName }
+      }
+    ) {
+      collection_name
+      collection_id
+    }
+  }`}
   variables={`{
-  "creatorAddress": "0x8726af08ea897c35c8137601ce1789992dacdd0eb0b724531a4e7dea035d950f",
-  "collectionName": "Horse Emojis"
-}`}
+    "creatorAddress": "0x8726af08ea897c35c8137601ce1789992dacdd0eb0b724531a4e7dea035d950f",
+    "collectionName": "Horse Emojis"
+  }`}
 />
 
 2. Then look up the address (`token_data_id`) of the `Token` by using the `collection_id` (from above) and the name of the token:
 
 <GraphQLEditor
   query={`query GetTokenID($collection_id: String!, $token_name: String!) {
-  current_token_datas_v2(
-    where: {
-      collection_id: { _eq: $collection_id }
-      token_name: { _eq: $token_name }
+    current_token_datas_v2(
+      where: {
+        collection_id: { _eq: $collection_id }
+        token_name: { _eq: $token_name }
+      }
+    ) {
+      token_name
+      description
+      token_data_id
     }
-  ) {
-    token_name
-    description
-    token_data_id
-  }
-}`}
+  }`}
   variables={`{
-  "collection_id": "0x158dc6481aec80004d0f21a8994757e3c8203fc37b0f508be2a5364ad99e649e",
-  "token_name": "Horse Emojis #127"
-}`}
+    "collection_id": "0x158dc6481aec80004d0f21a8994757e3c8203fc37b0f508be2a5364ad99e649e",
+    "token_name": "Horse Emojis #127"
+  }`}
 />
 
 <Aside type="note">
@@ -437,10 +445,6 @@ public entry fun mint_soul_bound(
     soul_bound_to: address,
 ) acquires AptosCollection
 ```
-
-<Aside type="caution">
-  In the near future, a new module `TokenMinter` will be released to replace `aptos_token`. You can follow the status of that proposal [here](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-72.md).
-</Aside>
 
 ## Examples and Useful Links
 

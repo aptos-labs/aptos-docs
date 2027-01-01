@@ -31,7 +31,7 @@ resources, err := client.AccountResources(address)
 if err != nil {
   panic("Failed to get resources:" + err.Error())
 }
-transactions, err := client.Transactions()
+transactions, err := client.Transactions(nil, nil)
 if err != nil {
   panic("Failed to get transactions:" + err.Error())
 }
@@ -45,13 +45,18 @@ fmt.Println(accountInfo, resources, len(transactions))
 `Aptos` 客户端开箱即用，既可查询[全节点](https://api.mainnet.aptoslabs.com/v1/spec#/)中的网络数据，也可查询包含聚合和增强数据的 [Indexer](https://cloud.hasura.io/public/graphiql?endpoint=https://api.mainnet.aptoslabs.com/v1/graphql) API。若要为 Indexer API 数据使用自定义查询，可按如下方式使用 `client.QueryIndexer()`：
 
 ```go filename="fetch_data.go"
-	var out []CoinBalance
+	type Balance struct {
+		AssetType string
+		Amount    uint64
+	}
+
+	var out []Balance
 	var q struct {
-		Current_coin_balances []struct {
-			CoinType     string `graphql:"coin_type"`
+		Current_fungible_asset_balances []struct {
+			AssetType    string `graphql:"asset_type"`
 			Amount       uint64
 			OwnerAddress string `graphql:"owner_address"`
-		} `graphql:"current_coin_balances(where: {owner_address: {_eq: $address}})"`
+		} `graphql:"current_fungible_asset_balances(where: {owner_address: {_eq: $address}})"`
 	}
 
 	variables := map[string]any{
@@ -62,10 +67,10 @@ fmt.Println(accountInfo, resources, len(transactions))
 		panic("Failed to query indexer:" + err.Error())
 	}
 
-	for _, coin := range q.Current_coin_balances {
-		out = append(out, CoinBalance{
-			CoinType: coin.CoinType,
-			Amount:   coin.Amount,
+	for _, balance := range q.Current_fungible_asset_balances {
+		out = append(out, Balance{
+			AssetType: balance.AssetType,
+			Amount:    balance.Amount,
 		})
 	}
 ```
@@ -102,5 +107,6 @@ chainId := viewResponse[0]
 
 ```go filename="fetch_data.go"
 // Wait on processorName to reach version 12345
-err := client.WaitOnIndexer("processorName", 12345)
+indexer := aptos.NewIndexerClient(http.DefaultClient, aptos.DevnetConfig.IndexerUrl)
+err := indexer.WaitOnIndexer("processorName", 12345)
 ```

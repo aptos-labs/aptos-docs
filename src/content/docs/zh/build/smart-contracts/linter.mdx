@@ -14,6 +14,19 @@ sidebar:
 
 ## Lint 检查
 
+CLI 将 lint 检查分为三个逐级包含的级别：`default`、`strict` 和 `experimental`。`aptos move lint` 默认运行 `default` 级别。可使用 `--checks` 选择其他检查：
+
+```shellscript filename="Terminal"
+# 列出当前 CLI 版本支持的检查
+aptos move lint --list-checks
+
+# 运行 strict 级别（包含 default 级别）
+aptos move lint --checks=strict
+
+# 运行 default 级别，但排除某项检查
+aptos move lint --checks=-needless_visibility
+```
+
 ### `aborting_overflow_checks`
 
 检查类似 C 代码溢出检查的模式：
@@ -41,7 +54,7 @@ Move 中此类检查没有意义，因为它们要么立即中止，要么总是
 
 ### `assert_const`
 
-检查简单断言，包括 `assert!(true)` 和 `assert!(false)`。前者可替换为 abort，后者等同于无操作，可完全移除。
+检查简单断言，包括 `assert!(true)` 和 `assert!(false)`。前者等同于无操作，可完全移除；后者可替换为 abort。
 
 ### `avoid_copy_on_identity_comparison`
 
@@ -65,6 +78,28 @@ Move 常见模式是在条件中提供内联规范，尤其是循环不变量，
 
 请注意，`assert!` 会被转换为条件中止，因此 `assert!` 条件中的代码块也会被此 lint 报告。
 
+### `collapsible_if`
+
+检查可用 `&&` 简化的嵌套 if 语句。它识别内部无 else 的 if 语句位于同样无 else 的外部 if 语句中的模式：
+
+```move
+if (a) {
+    if (b) {
+        // some code
+    }
+}
+```
+
+可简化为：
+
+```move
+if (a && b) {
+    // some code
+}
+```
+
+简化版更易读，同时避免不必要嵌套并保持相同逻辑行为。
+
 ### `empty_if`
 
 检查没有主体的 `if` 语句，例如：
@@ -77,10 +112,6 @@ if (x) {
 ### `equal_operands_in_bin_op`
 
 检查具有相同操作数的二元运算。例如 `x % x`、`x ^ x`、`x > x`、`x >= x`、`x == x`、`x | x`、`x & x`、`x / x` 和 `x != x` 均会被捕获。该 lint 还会建议以 `0`、`true` 或 `false` 等简化值或表达式替换。
-
-### `empty_range`
-
-检查 `for` 循环中的空范围，例如 `for i in 0..0 { ... }`，它不会执行循环体。当范围起始大于或等于结束时可能出现此情况。
 
 ### `unnecessary_cast`
 
@@ -108,6 +139,10 @@ let y = x; // cast removed
 - **除以零或取模零**：`x / 0` 或 `x % 0` 总会在运行时中止。
 - **范围外类型转换**：`constant as type` 中 `constant` 超出目标 `type` 的可表示范围。例如 `300 as u8` 会中止，因为 `u8` 只能表示 0–255。
 
+### `mutable_view_function`
+
+检查直接或间接调用全局存储修改操作（`borrow_global_mut`、`move_to` 或 `move_from`）的 `#[view]` 函数。视图函数应为只读。
+
 ### `needless_bool`
 
 检查以下模式（`x` 为任意布尔表达式）：
@@ -125,31 +160,6 @@ let y = x; // cast removed
 - `*&x.f` 可简化为 `x.f`
 - `*&mut x.f` 可简化为 `x.f`
 - `*&mut x.f = 5;` 可简化为 `x.f = 5;`
-
-### `needless_loops`
-
-检查首次迭代总会退出的循环，这使循环结构没有必要。该 lint 检测立即 return、abort 或 break，且没有有意义迭代的循环。
-
-识别模式：
-
-- 第一条指令为 `return`、`abort` 或 `break` 的循环
-- 第一条指令为条件分支，且两个分支都立即退出循环的循环
-
-无用循环示例：
-
-```move
-// Always returns on first iteration
-loop {
-    return 42;
-}
-
-// Always aborts on first iteration
-loop {
-    abort 1;
-}
-```
-
-可完全移除循环结构，直接使用退出语句。该 lint 使用保守分析以避免误报，只标记循环结构中退出行为立即显而易见的情形。
 
 ### `needless_mutable_reference`
 
@@ -196,27 +206,9 @@ public fun foo(): bool {
 }
 ```
 
-### `nested_if`
+### `needless_visibility`
 
-检查可用 `&&` 简化的嵌套 if 语句。它识别内部无 else 的 if 语句位于同样无 else 的外部 if 语句中的模式：
-
-```move
-if (a) {
-    if (b) {
-        // some code
-    }
-}
-```
-
-可简化为：
-
-```move
-if (a && b) {
-    // some code
-}
-```
-
-简化版更易读，同时避免不必要嵌套并保持相同逻辑行为。
+检查可见性超出实际需要的函数和常量：仅在自身模块中使用的 `package` 或 `friend` 项，以及未声明任何友元的模块中的 `friend` 项。该检查不会标记 `public` 项。
 
 ### `nonminimal_bool`
 
@@ -229,16 +221,6 @@ if (a && b) {
 - `! true` 等价于 `false`
 
 不考虑建议简化中的副作用或短路。例如 `1/0 || true` 逻辑上等价于 `true`，但应用简化会改变程序语义。
-
-### `no_op`
-
-检查可在不改变程序行为的情况下移除的语句，例如：
-
-- `42;`
-- `*(&mut 0) = /*...*/;`
-- `x << 4;`
-
-Linter 不会考虑算术错误可能导致的中止。若语句被标记，它几乎肯定是程序员错误，但应评估相关代码以了解意图。有时正确修复是移除语句，有时应更改语句。
 
 ### `self_assignment`
 
@@ -287,6 +269,18 @@ Linter 不会考虑算术错误可能导致的中止。若语句被标记，它�
 - `x <= 0`、`0 >= x`、`x >= MAX`、`MAX <= x` 可简化为 `==`。
 - `x > 0`、`0 < x`、`x < MAX`、`MAX > x` 可改为 `!=` 以更清晰地表达。
 
+### `unreachable_code`
+
+检查永远不会执行的代码，例如 `return` 或 `abort` 之后的语句。
+
+### `unsafe_friend_package_entry`
+
+检查 `friend entry` 和 `package entry` 函数。任何人都可以在交易中调用 `entry` 函数，因此 `friend` 或 `package` 修饰符并不能限制调用者。
+
+### `unused_constant`、`unused_function` 与 `unused_struct`
+
+检查从未使用的常量、函数以及结构体或枚举。常量和函数检查涵盖私有、`package` 和 `friend` 项；结构体检查涵盖私有项。
+
 ### `while_true`
 
 检查 `while (true) { .... }` 模式，并建议改用更明确的 `loop { .... }`。
@@ -303,6 +297,15 @@ fun violation(): bool {
     if (foo()) true else false
 }
 ```
+
+## 严格检查
+
+以下检查仅在使用 `--checks=strict`（或包含它的 `experimental`），或在 `--checks` 中显式指定其名称时运行。
+
+- `deprecated_usage`：检查未弃用代码对带有 `#[deprecated]` 注解的项的使用。
+- `improper_test_function_qualifiers`：检查带有可见性修饰符或 `entry` 的 `#[test]` 函数，以及带有 `entry` 的 `#[test_only]` 函数。
+- `use_index_syntax`：检查可改用索引语法（例如 `v[i]`）的向量和全局存储访问。
+- `use_receiver_style`：检查可改用接收者风格的函数调用，例如用 `v.length()` 替代 `vector::length(&v)`。
 
 ## 实验性检查
 

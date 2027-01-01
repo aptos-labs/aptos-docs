@@ -20,7 +20,7 @@ Aptos accounts offer features not available on most other networks:
 
 There are three types of accounts on Aptos:
 
-- _Standard account_ — an address controlled by a public/private key pair. That pair can be Ed25519, Secp256k1, [Keyless](/build/guides/aptos-keyless), WebAuthn, post-quantum [SLH-DSA-SHA2-128s](#post-quantum-slh-dsa-sha2-128s-aip-137) or [ML-DSA-44](#post-quantum-ml-dsa-44-fips-204), or a k-of-n combination.
+- _Standard account_ — an address controlled by a public/private key pair. That pair can be Ed25519, Secp256k1, [Keyless](/build/guides/aptos-keyless), WebAuthn, post-quantum [SLH-DSA-SHA2-128s](#post-quantum-slh-dsa-sha2-128s-aip-137) or [ML-DSA-44](#post-quantum-ml-dsa-44-fips-204) (devnet only), or a k-of-n combination.
 - [_Resource account_](/build/smart-contracts/resource-accounts) — an autonomous account without an interactive private key, used to store resources or publish modules.
 - [_Object_](/build/smart-contracts/objects) — a dedicated address that groups resources into one entity.
 
@@ -79,7 +79,7 @@ The Aptos blockchain supports the following authentication schemes:
 
 1. [Ed25519](https://ed25519.cr.yp.to/)
 2. [Secp256k1 ECDSA](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-049-secp256k1-ecdsa-for-transaction-authentication.md)
-3. [Generalized SingleKey and K-of-N MultiKey accounts](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md) (Ed25519, Secp256k1, WebAuthn Secp256r1, Keyless, FederatedKeyless, and post-quantum SLH-DSA-SHA2-128s and ML-DSA-44)
+3. [Generalized SingleKey and K-of-N MultiKey accounts](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-055-multikey-accounts.md) (Ed25519, Secp256k1, WebAuthn Secp256r1, Keyless, FederatedKeyless, and post-quantum SLH-DSA-SHA2-128s and, on devnet only, ML-DSA-44)
 4. A dedicated, now legacy, MultiEd25519 scheme
 
 <Aside type="note">
@@ -164,17 +164,21 @@ Aptos supports post-quantum transaction authentication using **SLH-DSA-SHA2-128s
 - **Wire variants:** Uses generalized SingleKey (`0x02`) or MultiKey (`0x03`) authentication with `AnyPublicKey` variant `0x05` and `AnySignature` variant `0x04`.
 - **AIP-80 private key prefix:** `slh-dsa-sha2-128s-priv-`.
 - **HD / mnemonic derivation ([AIP-137 SLIP-0010](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-137-post-quantum-aptos-accounts-via-slh-dsa-sha2-128s.md#support-for-slip-0010-hd-wallets)):** Uses SLIP-0010-style hardened derivation with master HMAC key `"SLH-DSA-SHA2-128s seed"` and a strict 5-segment fully hardened Aptos BIP-44 path `m/44'/637'/a'/c'/i'` (default `m/44'/637'/0'/0'/0'`). Non-hardened paths are rejected because SLH-DSA has no key homomorphism. Mnemonics are strictly validated against the BIP-39 English wordlist and checksum, and the 48-byte private key seed is formed from the 32-byte derived key concatenated with the first 16 bytes of the derived chain code.
-- **Feature-flag gated:** On-chain verification of SLH-DSA-SHA2-128s transactions is gated behind an on-chain Aptos feature flag (feature flag `107`), so transactions only verify on networks where that feature is enabled.
+- **Feature-flag gated:** On-chain verification of SLH-DSA-SHA2-128s transactions is gated behind an on-chain Aptos feature flag (feature flag `107`). As of January 1, 2027, it is enabled on devnet, testnet, and mainnet.
 
 #### Post-quantum ML-DSA-44 (FIPS 204)
 
-Aptos supports post-quantum transaction authentication using **ML-DSA-44** ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)), a module-lattice-based digital signature scheme (pure ML-DSA with an empty context string and hedged randomized signing by default) designed to resist quantum computing attacks:
+<Aside type="caution">
+  As of January 1, 2027, ML-DSA-44 is enabled only on **devnet**. Testnet and mainnet reject ML-DSA-44 transactions, so don't send funds to an ML-DSA-44 account on those networks.
+</Aside>
+
+Aptos devnet supports post-quantum transaction authentication using **ML-DSA-44** ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)), a module-lattice-based digital signature scheme (pure ML-DSA with an empty context string and hedged randomized signing by default) designed to resist quantum computing attacks:
 
 - **Key & signature sizes:** 32-byte serialized private key (the FIPS 204 key-generation seed `ξ`; the 2,560-byte expanded secret key is never serialized), 1,312-byte public key, and 2,420-byte signature. Transaction simulation uses an all-zero 2,420-byte dummy signature, and up to 17 ML-DSA-44 key and signature pairs fit within Aptos's 64 KiB MultiKey transaction size limit.
 - **Wire variants:** Uses generalized SingleKey (`0x02`) or MultiKey (`0x03`) authentication with `AnyPublicKey` variant `0x06` and `AnySignature` variant `0x05`.
 - **AIP-80 prefixes:** `ml-dsa-44-priv-` (private key), `ml-dsa-44-pub-` (public key), and `ml-dsa-44-sig-` (signature).
 - **HD / mnemonic derivation:** Uses SLIP-0010-style hardened derivation with master HMAC key `"ML-DSA-44 seed"` and a strict 5-segment fully hardened Aptos BIP-44 path `m/44'/637'/a'/c'/i'` (default `m/44'/637'/0'/0'/0'`). Non-hardened paths are rejected because ML-DSA has no key homomorphism. Mnemonics are strictly validated against the BIP-39 English wordlist and checksum, and the 32-byte derived key `k_d` is used directly as the FIPS 204 seed `ξ` (no bytes from the chain code are used).
-- **Feature-flag gated & gas:** On-chain transaction authentication is gated behind Aptos feature flag `133` (`ML_DSA_44_SIGNATURE`), so transactions only verify on networks where that feature is enabled. ML-DSA-44 has no special verification gas surcharge; transactions pay standard intrinsic and per-byte size gas.
+- **Feature-flag gated & gas:** On-chain transaction authentication is gated behind Aptos feature flag `133` (`ML_DSA_44_SIGNATURE`), which is enabled only on devnet as of January 1, 2027. ML-DSA-44 has no special verification gas surcharge; transactions pay standard intrinsic and per-byte size gas.
 
 ## Rotating the keys
 
@@ -197,6 +201,8 @@ The sender of a transaction is represented by a signer. When a function in a Mov
 
 ```move filename="coin.move" /account: \&signer/
 module Test::Coin {
+  use std::signer;
+
   struct Coin has key { amount: u64 }
 
   public fun initialize(account: &signer) {
@@ -204,7 +210,7 @@ module Test::Coin {
   }
 
   public fun withdraw(account: &signer, amount: u64): Coin acquires Coin {
-    let balance = &mut borrow_global_mut<Coin>(Signer::address_of(account)).amount;
+    let balance = &mut borrow_global_mut<Coin>(signer::address_of(account)).amount;
     *balance = *balance - amount;
     Coin { amount }
   }

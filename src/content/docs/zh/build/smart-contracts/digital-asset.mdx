@@ -37,9 +37,9 @@ import { Aside } from '@astrojs/starlight/components';
 <ThemedImage
   alt="Digital Asset token and collection relationship"
   sources={{
-light: '~/images/digital-asset-light.svg',
-dark: '~/images/digital-asset-dark.svg',
-}}
+  light: '~/images/digital-asset-light.svg',
+  dark: '~/images/digital-asset-dark.svg',
+  }}
 />
 
 所有 `Token` 必须引用一个父 `Collection`,但父 `Collection` **不拥有** `Token`.新铸造的 `Token` 通常归创建者所有,之后可以转移给其他账户.
@@ -63,7 +63,8 @@ dark: '~/images/digital-asset-dark.svg',
 
 ```move filename="example.move"
 use aptos_token_objects::collection;
-use std::option::{Self, Option};
+use std::option;
+use std::string;
 
 public entry fun create_collection(creator: &signer) {
     let max_supply = 1000;
@@ -72,11 +73,11 @@ public entry fun create_collection(creator: &signer) {
     // 创建后最大供应量不可更改
     collection::create_fixed_collection(
         creator,
-        "My Collection Description",
+        string::utf8(b"My Collection Description"),
         max_supply,
-        "My Collection",
+        string::utf8(b"My Collection"),
         royalty,
-        "https://mycollection.com",
+        string::utf8(b"https://mycollection.com"),
     );
 }
 ```
@@ -86,17 +87,19 @@ public entry fun create_collection(creator: &signer) {
 如需无限供应量的 `Collection`,可使用 `collection::create_unlimited_collection`:
 
 ```move filename="example.move"
-use std::option::{Self, Option};
+use aptos_token_objects::collection;
+use std::option;
+use std::string;
 
 public entry fun create_collection(creator: &signer) {
     let royalty = option::none();
 
     collection::create_unlimited_collection(
         creator,
-        "My Collection Description",
-        "My Collection",
+        string::utf8(b"My Collection Description"),
+        string::utf8(b"My Collection"),
         royalty,
-        "https://mycollection.com",
+        string::utf8(b"https://mycollection.com"),
     );
 }
 ```
@@ -107,21 +110,23 @@ public entry fun create_collection(creator: &signer) {
 
 ### 自定义 `Collection`
 
-每个 `Collection` 都是 [Move Object](/zh/build/smart-contracts/objects),可通过生成权限 `Ref` 进行自定义.每个 `Ref` 允许你后续修改 Object 的某一方面.除了常规 [Object Refs](/zh/build/smart-contracts/object/creating-objects),`Collection` 还可通过 `get_mutator_ref` 获取 `MutatorRef`:
+每个 `Collection` 都是 [Move Object](/zh/build/smart-contracts/objects),可通过生成权限 `Ref` 进行自定义.每个 `Ref` 允许你后续修改 Object 的某一方面.除了常规 [Object Refs](/zh/build/smart-contracts/object/creating-objects),`Collection` 还可通过 `generate_mutator_ref` 获取 `MutatorRef`:
 
 ```move filename="example.move"
-use std::option::{Self, Option};
+use aptos_token_objects::collection;
+use std::option;
+use std::string;
 
 public entry fun create_collection(creator: &signer) {
     let royalty = option::none();
     let collection_constructor_ref = &collection::create_unlimited_collection(
         creator,
-        "My Collection Description",
-        "My Collection",
+        string::utf8(b"My Collection Description"),
+        string::utf8(b"My Collection"),
         royalty,
-        "https://mycollection.com",
+        string::utf8(b"https://mycollection.com"),
     );
-    let mutator_ref = collection::get_mutator_ref(collection_constructor_ref);
+    let mutator_ref = collection::generate_mutator_ref(collection_constructor_ref);
     // 将 mutator ref 安全存储
 }
 ```
@@ -133,7 +138,11 @@ public entry fun create_collection(creator: &signer) {
 你还可以通过智能合约为 `Collection` 添加更多资源或功能.例如,可以记录创建时间以限制 Token 铸造时间:
 
 ```move filename="example.move"
-use std::option::{Self, Option};
+use aptos_framework::object;
+use aptos_framework::timestamp;
+use aptos_token_objects::collection;
+use std::option;
+use std::string;
 
 struct MyCollectionMetadata has key {
     creation_timestamp_secs: u64,
@@ -145,10 +154,10 @@ public entry fun create_collection(creator: &signer) {
     // 可生成 object signer 以向 collection object 添加资源。
     let collection_constructor_ref = &collection::create_unlimited_collection(
         creator,
-        "My Collection Description",
-        "My Collection",
+        string::utf8(b"My Collection Description"),
+        string::utf8(b"My Collection"),
         royalty,
-        "https://mycollection.com",
+        string::utf8(b"https://mycollection.com"),
     );
     // Constructor ref 可换取 signer 以向 collection object 添加资源。
     let collection_signer = &object::generate_signer(collection_constructor_ref);
@@ -173,17 +182,18 @@ public entry fun create_collection(creator: &signer) {
 
 ```move filename="example.move"
 use aptos_token_objects::token;
-use std::option::{Self, Option};
+use std::option;
+use std::string;
 
 public entry fun mint_token(creator: &signer) {
     let royalty = option::none();
     token::create_named_token(
         creator,
-        "Collection Name",
-        "Description",
-        "Token Name",
+        string::utf8(b"Collection Name"),
+        string::utf8(b"Description"),
+        string::utf8(b"Token Name"),
         royalty,
-        "https://mycollection.com/my-named-token.jpeg",
+        string::utf8(b"https://mycollection.com/my-named-token.jpeg"),
     );
 }
 ```
@@ -191,25 +201,28 @@ public entry fun mint_token(creator: &signer) {
 <Aside type="note">
   你可以通过以下方式推导命名 token 的地址:
 
-  1. 拼接创建者地址,collection 名称和 token 名称.
-  2. 对拼接后的字符串做 sha256 哈希.
+  1. 拼接 32 字节创建者地址,种子 `{collection 名称}::{token 名称}` 以及字节 `0xFE`.
+  2. 对这些字节计算 SHA3-256 哈希.
+
+  在链上可调用 `token::create_token_address(&creator, &collection_name, &token_name)`.
 </Aside>
 
 2. "未命名" token.创建未命名 _Object_(可删除),但仍有 `Token` 名称.由于 Object 地址不可预测,需通过 Indexer 查找其地址.
 
 ```move filename="example.move"
 use aptos_token_objects::token;
-use std::option::{Self, Option};
+use std::option;
+use std::string;
 
 public entry fun mint_token(creator: &signer) {
     let royalty = option::none();
     token::create(
         creator,
-        "Collection Name",
-        "Description",
-        "Token Name",
+        string::utf8(b"Collection Name"),
+        string::utf8(b"Description"),
+        string::utf8(b"Token Name"),
         royalty,
-        "https://mycollection.com/my-named-token.jpeg",
+        string::utf8(b"https://mycollection.com/my-named-token.jpeg"),
     );
 }
 ```
@@ -222,44 +235,44 @@ public entry fun mint_token(creator: &signer) {
 
 <GraphQLEditor
   query={`query GetCollectionIdByName(
-  $creatorAddress: String!
-  $collectionName: String!
-) {
-  current_collections_v2(
-    where: {
-      creator_address: { _eq: $creatorAddress }
-      collection_name: { _eq: $collectionName }
-    }
+    $creatorAddress: String!
+    $collectionName: String!
   ) {
-    collection_name
-    collection_id
-  }
-}`}
+    current_collections_v2(
+      where: {
+        creator_address: { _eq: $creatorAddress }
+        collection_name: { _eq: $collectionName }
+      }
+    ) {
+      collection_name
+      collection_id
+    }
+  }`}
   variables={`{
-  "creatorAddress": "0x8726af08ea897c35c8137601ce1789992dacdd0eb0b724531a4e7dea035d950f",
-  "collectionName": "Horse Emojis"
-}`}
+    "creatorAddress": "0x8726af08ea897c35c8137601ce1789992dacdd0eb0b724531a4e7dea035d950f",
+    "collectionName": "Horse Emojis"
+  }`}
 />
 
-2. 再通过 collection\_id(上一步结果)和 token 名称查找 `Token` 的地址(`token_data_id`):
+2. 再通过 collection_id(上一步结果)和 token 名称查找 `Token` 的地址(`token_data_id`):
 
 <GraphQLEditor
   query={`query GetTokenID($collection_id: String!, $token_name: String!) {
-  current_token_datas_v2(
-    where: {
-      collection_id: { _eq: $collection_id }
-      token_name: { _eq: $token_name }
+    current_token_datas_v2(
+      where: {
+        collection_id: { _eq: $collection_id }
+        token_name: { _eq: $token_name }
+      }
+    ) {
+      token_name
+      description
+      token_data_id
     }
-  ) {
-    token_name
-    description
-    token_data_id
-  }
-}`}
+  }`}
   variables={`{
-  "collection_id": "0x158dc6481aec80004d0f21a8994757e3c8203fc37b0f508be2a5364ad99e649e",
-  "token_name": "Horse Emojis #127"
-}`}
+    "collection_id": "0x158dc6481aec80004d0f21a8994757e3c8203fc37b0f508be2a5364ad99e649e",
+    "token_name": "Horse Emojis #127"
+  }`}
 />
 
 <Aside type="note">
@@ -431,10 +444,6 @@ public entry fun mint_soul_bound(
     soul_bound_to: address,
 ) acquires AptosCollection
 ```
-
-<Aside type="caution">
-  近期将发布新模块 `TokenMinter` 替代 `aptos_token`.可在 [此处](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-72.md) 跟进进展.
-</Aside>
 
 ## 示例与有用链接
 

@@ -15,7 +15,7 @@ import PackageTabs from '@components/PackageTabs.astro';
 <PackageTabs type="add" pkg="@aptos-labs/ts-sdk @aptos-labs/confidential-asset" pkgManagers={['npm', 'yarn', 'pnpm']} />
 
 <Aside type="note">
-  请将 `@aptos-labs/confidential-asset` `2.4.0+` 与 `@aptos-labs/ts-sdk` `^8.0.0` 配合使用。
+  请将 `@aptos-labs/confidential-asset` `2.4.0+` 与 `@aptos-labs/ts-sdk` `^8.0.2` 配合使用。
 </Aside>
 
 该包依赖 `@aptos-labs/confidential-asset-bindings` 执行密码学操作（Bulletproof 范围证明和离散对数解密）。WASM 二进制文件按需加载：
@@ -30,8 +30,6 @@ import { Aptos, AptosConfig, Network } from "@aptos-labs/ts-sdk";
 import {
   ConfidentialAsset,
   TwistedEd25519PrivateKey,
-  initializeWasm,
-  isWasmInitialized,
 } from "@aptos-labs/confidential-asset";
 
 const config = new AptosConfig({ network: Network.TESTNET });
@@ -39,10 +37,6 @@ const aptos = new Aptos(config);
 
 // CA 模块部署在 0x1（aptos_framework）。
 const ca = new ConfidentialAsset({ config });
-
-// 在用户首次交互前预加载 WASM，避免首次证明生成时的延迟。
-await initializeWasm();
-console.log("WASM 就绪:", isWasmInitialized());
 ```
 
 `ConfidentialAsset` 构造参数：
@@ -61,6 +55,7 @@ CA 操作使用一套独立于 Aptos 账户签名密钥的密钥对：
 - **`TwistedEd25519PublicKey`**（加密密钥，EK）：存储在链上，供他人为该用户加密金额。
 
 ```typescript
+import { Account, Network } from "@aptos-labs/ts-sdk";
 import { TwistedEd25519PrivateKey } from "@aptos-labs/confidential-asset";
 
 // 生成新的解密密钥
@@ -77,6 +72,7 @@ const restoredDk = new TwistedEd25519PrivateKey(dkHex);
 
 // 或从钱包签名确定性派生（无需单独备份）
 const message = TwistedEd25519PrivateKey.getDecryptionKeySigningMessage(Network.MAINNET);
+const account = Account.generate(); // Ed25519 account
 const signature = account.sign(message);
 const derivedDk = TwistedEd25519PrivateKey.fromSignature(signature);
 ```
@@ -347,7 +343,7 @@ await ca.deposit({ signer: alice, tokenAddress: TOKEN, amount: 1000n, withFeePay
 
 ## 最佳实践
 
-**预热 WASM。** 在用户打开 CA 界面时调用 `initializeWasm()`，避免首次证明生成时出现明显延迟。
+**预期首次使用存在延迟。** 该包会在首次生成证明或解密时加载 WASM 二进制文件，请为该操作显示加载状态。
 
 **花费前检查是否需要 rollover。** 若 `pendingBalance()` 非零且合并后余额充足，使用 `*WithTotalBalance` 系列方法一次性完成 rollover 和花费。
 

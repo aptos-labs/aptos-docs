@@ -26,9 +26,9 @@ FA 标准为你提供了创建,铸造,转账和销毁同质化资产所需的全
 <ThemedImage
   alt="FA Object Relationship"
   sources={{
-light: '~/images/fa-diagram-light.png',
-dark: '~/images/fa-diagram-dark.png',
-}}
+  light: '~/images/fa-diagram-light.png',
+  dark: '~/images/fa-diagram-dark.png',
+  }}
 />
 
 [本实现](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/framework/aptos-framework/sources/fungible_asset.move) 相较于 `coin` 标准有改进,因为 Move Object 更易于通过智能合约自定义和扩展.更多关于编写 [Move Objects](/zh/build/smart-contracts/objects) 的高级指南请参考相关文档.
@@ -136,7 +136,7 @@ module my_addr::my_fungible_asset_example {
 ```
 
 <Aside type="note">
-  完整的自定义同质化资产模块示例请参见 [fa\_coin.move](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/move-examples/fungible_asset/fa_coin/sources/FACoin.move).
+  完整的自定义同质化资产模块示例请参见 [fa_coin.move](https://github.com/aptos-labs/aptos-core/blob/main/aptos-move/move-examples/fungible_asset/fa_coin/sources/FACoin.move).
   你也可以在 [FA 示例代码集合](https://github.com/aptos-labs/aptos-core/tree/main/aptos-move/move-examples/fungible_asset) 中查看更多示例.
 </Aside>
 
@@ -203,7 +203,7 @@ public fun primary_fungible_store::balance<T: key>(account: address, metadata: O
 要查询指定账户的主 store 是否被冻结,请调用:
 
 ```move filename="is_frozen"
-public primary_fungible_store::fun is_frozen<T: key>(account: address, metadata: Object<T>): bool
+public fun primary_fungible_store::is_frozen<T: key>(account: address, metadata: Object<T>): bool
 ```
 
 ### 事件(Events)
@@ -247,6 +247,9 @@ struct Frozen has drop, store {
 
 ```move filename="example.move"
 module my_addr::my_fungible_asset_example {
+    use aptos_framework::fungible_asset::{FungibleAsset, TransferRef};
+    use aptos_framework::object::Object;
+
     // ...
     public fun withdraw<T: key>(
         store: Object<T>,
@@ -312,7 +315,8 @@ module 0x1::function_info {
 
 ```move filename="example.move"
 module my_addr::my_fungible_asset_example {
-    use aptos_framework::string;
+    use std::option;
+    use std::string;
     use aptos_framework::object;
     use aptos_framework::primary_fungible_store;
     use aptos_framework::dispatchable_fungible_asset;
@@ -323,7 +327,7 @@ module my_addr::my_fungible_asset_example {
         let deposit_override = function_info::new_function_info(
             module_signer,
             string::utf8(b"my_fungible_asset_example"),
-            string::utf8("deposit")
+            string::utf8(b"deposit")
         );
 
         // Create the fungible asset
@@ -542,7 +546,7 @@ struct FungibleStoreDeletion has drop, store {
 
 ```move filename="coin_conversion"
 struct CoinConversionMap has key {
-    coin_to_fungible_asset_map: Table<TypeInfo, address>,
+    coin_to_fungible_asset_map: Table<TypeInfo, Object<Metadata>>,
 }
 ```
 

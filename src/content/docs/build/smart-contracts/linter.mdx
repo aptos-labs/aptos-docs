@@ -14,6 +14,19 @@ If you find any issues, please submit [bugs and feedback](https://github.com/apt
 
 ## Lint Checks
 
+The CLI groups lint checks into three cumulative tiers: `default`, `strict`, and `experimental`. `aptos move lint` runs the `default` tier. To choose other checks, use `--checks`:
+
+```shellscript filename="Terminal"
+# List the checks that your CLI version supports
+aptos move lint --list-checks
+
+# Run the strict tier, which includes the default tier
+aptos move lint --checks=strict
+
+# Run the default tier without one check
+aptos move lint --checks=-needless_visibility
+```
+
 ### `aborting_overflow_checks`
 
 Checks for patterns that resemble overflow checks done in C code:
@@ -41,7 +54,7 @@ Checks for expression patterns that look like a failed swap attempt and notifies
 
 ### `assert_const`
 
-Checks for trivial assertions, including `assert!(true)` and `assert!(false)`. The former can be replaced by an abort, while the latter is equivalent to a no-op, which can be removed entirely.
+Checks for trivial assertions, including `assert!(true)` and `assert!(false)`. The former is equivalent to a no-op, which can be removed entirely, while the latter can be replaced by an abort.
 
 ### `avoid_copy_on_identity_comparison`
 
@@ -65,6 +78,28 @@ It is a common Move pattern to provide inline specifications in conditions, espe
 
 Note that an `assert!` is translated to a conditional abort, so blocks in `assert!` condition also are reported by this lint.
 
+### `collapsible_if`
+
+Checks for nested if statements that can be simplified using the `&&` operator. This lint identifies patterns where an inner if statement with no else branch is contained within an outer if statement that also has no else branch.
+
+```move
+if (a) {
+    if (b) {
+        // some code
+    }
+}
+```
+
+This pattern can be simplified to:
+
+```move
+if (a && b) {
+    // some code
+}
+```
+
+The simplified version is more readable and avoids unnecessary nesting while maintaining the same logical behavior.
+
 ### `empty_if`
 
 Checks for `if` statements that have no body, such as:
@@ -77,10 +112,6 @@ if (x) {
 ### `equal_operands_in_bin_op`
 
 Checks for binary operations with identical operands. For example, `x % x`, `x ^ x`,  `x > x`, `x >= x`, `x == x`, `x | x`, `x & x`, `x / x`, and `x != x` are all caught by this lint. The lint also suggests replacing these with a simplified value or expression, such as `0`, `true`, or `false`.
-
-### `empty_range`
-
-Checks for empty ranges in `for` loops, such as `for i in 0..0 { ... }`, which do not execute the loop body. This can happen when the start of the range is greater than or equal to the end of the range, resulting in an empty iteration.
 
 ### `unnecessary_cast`
 
@@ -110,6 +141,10 @@ Specifically, the following patterns are detected:
 - **Division or modulo by zero**: `x / 0` or `x % 0` operations will always abort at runtime.
 - **Out-of-range type casting**: `constant as type` where the `constant` value is outside the representable range of the target `type`. For example, `300 as u8` will abort since `u8` can only represent values 0-255.
 
+### `mutable_view_function`
+
+Checks for `#[view]` functions that directly or transitively call operations that change global storage (`borrow_global_mut`, `move_to`, or `move_from`). View functions should be read-only.
+
 ### `needless_bool`
 
 Checks for patterns of the form (where `x` is any arbitrary boolean expression):
@@ -127,33 +162,6 @@ Checks for patterns where references taken are immediately dereferenced, and sug
 - `*&x.f` can be simplified to `x.f`
 - `*&mut x.f` can be simplified to `x.f`
 - `*&mut x.f = 5;` can be simplified to `x.f = 5;`
-
-### `needless_loops`
-
-Checks for loops that always exit on their first iteration, making the loop construct unnecessary. This lint detects loops that immediately return, abort, or break without performing any meaningful iteration.
-
-The linter identifies these patterns:
-
-- Loops where the first instruction is `return`, `abort`, or `break`
-- Loops where the first instruction is a conditional branch where both paths immediately exit the loop
-
-Examples of needless loops:
-
-```move
-// Always returns on first iteration
-loop {
-    return 42;
-}
-
-// Always aborts on first iteration
-loop {
-    abort 1;
-}
-```
-
-These can be simplified by removing the loop construct entirely and using just the exit statement directly.
-
-This lint uses conservative analysis to avoid false positives, only flagging cases where the exit behavior is immediately obvious from the loop's structure.
 
 ### `needless_mutable_reference`
 
@@ -201,27 +209,9 @@ public fun foo(): bool {
 }
 ```
 
-### `nested_if`
+### `needless_visibility`
 
-Checks for nested if statements that can be simplified using the `&&` operator. This lint identifies patterns where an inner if statement with no else branch is contained within an outer if statement that also has no else branch.
-
-```move
-if (a) {
-    if (b) {
-        // some code
-    }
-}
-```
-
-This pattern can be simplified to:
-
-```move
-if (a && b) {
-    // some code
-}
-```
-
-The simplified version is more readable and avoids unnecessary nesting while maintaining the same logical behavior.
+Checks for functions and constants whose visibility is wider than needed: `package` or `friend` items that are used only in their own module, and `friend` items in a module that declares no friends. The lint does not flag `public` items.
 
 ### `nonminimal_bool`
 
@@ -236,16 +226,6 @@ Check for boolean expressions that can be simplified when a boolean literal (eit
 Does NOT consider side-effects/short-circuiting in the recommended simplifications. Example:
 
 - `1/0 || true` is logically equivalent to `true`, but applying this simplification affects program semantics.
-
-### `no_op`
-
-Checks for statements that can be removed without changing program behavior. Examples:
-
-- `42;`
-- `*(&mut 0) = /*...*/;`
-- `x << 4;`
-
-Note that the linter does not take into account possible aborts due to arithmetic errors. If a statement is flagged it's almost definitely a programmer mistake, but you should evaluate the code in question to understand the intent. Sometimes the proper fix is to remove the statement, sometimes the statement should be changed.
 
 ### `self_assignment`
 
@@ -304,6 +284,18 @@ Consider the following example expressions that are caught by the lint, and the 
 - `x <= 0`, `0 >= x`, `x >= MAX`, `MAX <= x`, can all be simplified to use `==` instead
 - `x > 0`, `0 < x`, `x < MAX`, `MAX > x`, can all be clarified to use `!=` instead
 
+### `unreachable_code`
+
+Checks for code that can never run, such as statements after a `return` or `abort`.
+
+### `unsafe_friend_package_entry`
+
+Checks for `friend entry` and `package entry` functions. Anyone can call an `entry` function in a transaction, so the `friend` or `package` modifier does not restrict who can call it.
+
+### `unused_constant`, `unused_function`, and `unused_struct`
+
+Check for constants, functions, and structs or enums that are never used. The constant and function checks cover private, `package`, and `friend` items. The struct check covers private items.
+
 ### `while_true`
 
 Checks for `while (true) { .... }` patterns and suggests using the more explicit `loop { .... }` construct instead.
@@ -320,6 +312,15 @@ fun violation(): bool {
     if (foo()) true else false
 }
 ```
+
+## Strict Checks
+
+These checks run only with `--checks=strict` (or `experimental`, which includes them), or when you name them in `--checks`.
+
+- `deprecated_usage`: Checks for uses of items annotated with `#[deprecated]` from code that is not itself deprecated.
+- `improper_test_function_qualifiers`: Checks for `#[test]` functions that have a visibility modifier or are `entry`, and for `#[test_only]` functions that are `entry`.
+- `use_index_syntax`: Checks for vector and global storage accesses that can use index notation, such as `v[i]`.
+- `use_receiver_style`: Checks for function calls that can use receiver style, such as `v.length()` instead of `vector::length(&v)`.
 
 ## Experimental Checks
 

@@ -53,9 +53,13 @@ The following constants define various error codes used within the module (these
 
 ```move filename="table.move"
 module 0x42::table_usage {
-    use aptos_std::table;
+    use aptos_std::table::{Self, Table};
 
-    public entry fun main() {
+    struct TableHolder has key {
+        table: Table<u64, u64>,
+    }
+
+    public entry fun main(account: &signer) {
         let table = table::new<u64, u64>();
         table::add(&mut table, 1, 100);
         table::add(&mut table, 2, 200);
@@ -72,7 +76,8 @@ module 0x42::table_usage {
         let contains_key = table::contains(&table, 2);
         assert!(contains_key, 0);
 
-        // Note: A table must be stored in a resource at the end of a function
+        // A table can't be dropped, so store it in a resource at the end of the function.
+        move_to(account, TableHolder { table });
     }
 }
 ```
@@ -81,9 +86,13 @@ module 0x42::table_usage {
 
 ```move filename="table.move"
 module 0x42::table_usage {
-    use aptos_std::table;
+    use aptos_std::table::{Self, Table};
 
-    public fun add_and_upsert_entries() {
+    struct TableHolder has key {
+        table: Table<u64, u64>,
+    }
+
+    public fun add_and_upsert_entries(account: &signer) {
         let table = table::new<u64, u64>();
         table::add(&mut table, 1, 100);
         table::upsert(&mut table, 1, 200);
@@ -95,7 +104,8 @@ module 0x42::table_usage {
         let value2 = table::borrow(&table, 2);
         assert!(*value2 == 300, 0);
 
-        // Note: A table must be stored in a resource at the end of a function
+        // A table can't be dropped, so store it in a resource at the end of the function.
+        move_to(account, TableHolder { table });
     }
 }
 ```
@@ -104,9 +114,13 @@ module 0x42::table_usage {
 
 ```move filename="table.move"
 module 0x42::table_usage {
-    use aptos_std::table;
+    use aptos_std::table::{Self, Table};
 
-    public fun borrow_mutable_references() {
+    struct TableHolder has key {
+        table: Table<u64, u64>,
+    }
+
+    public fun borrow_mutable_references(account: &signer) {
         let table = table::new<u64, u64>();
         table::add(&mut table, 1, 100);
 
@@ -116,7 +130,8 @@ module 0x42::table_usage {
         let value = table::borrow(&table, 1);
         assert!(*value == 200, 0);
 
-        // Note: A table must be stored in a resource at the end of a function
+        // A table can't be dropped, so store it in a resource at the end of the function.
+        move_to(account, TableHolder { table });
     }
 }
 ```

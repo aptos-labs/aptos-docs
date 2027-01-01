@@ -141,7 +141,7 @@ const displayInstalledWalletsDemo = () => {
   return (
     <div>
       {wallets.map(wallet => {
-        return <p>{wallet.name}</p>
+        return <p key={wallet.name}>{wallet.name}</p>
       })}
     </div>
   )
@@ -159,24 +159,24 @@ const displayAllWalletsDemo = () => {
 
   const { wallets = [], notDetectedWallets = [] } = useWallet();
 
-  const { aptosConnectWallets, availableWallets, installableWallets } =
+  const { petraWebWallets, availableWallets, installableWallets } =
     groupAndSortWallets(
       [...wallets, ...notDetectedWallets]
     );
 
   return (
     <div>
-      /** Wallets that use social login to create an account on the blockchain */
-      {aptosConnectWallets.map((aptosConnectwallet) => (
-        return <p>{aptosConnectwallet.name}</p>
+      {/** Wallets that use social login to create an account on the blockchain */}
+      {petraWebWallets.map((petraWebWallet) => (
+        <p key={petraWebWallet.name}>{petraWebWallet.name}</p>
       ))}
-      /** Wallets that are currently installed or loadable. */
+      {/** Wallets that are currently installed or loadable. */}
       {availableWallets.map((availableWallet) => (
-        return <p>{availableWallet.name}</p>
+        <p key={availableWallet.name}>{availableWallet.name}</p>
       ))}
-      /** Wallets that are NOT currently installed or loadable. */
+      {/** Wallets that are NOT currently installed or loadable. */}
       {installableWallets.map((installableWallet) => (
-        return <p>{installableWallet.name}</p>
+        <p key={installableWallet.name}>{installableWallet.name}</p>
       ))}
     </div>
   )
@@ -189,7 +189,7 @@ connect() 在 dApp 和钱包之间建立连接；随后可用 disconnect() 断�
 
 ```tsx filename="WalletConnectDemo.tsx"
 import React from 'react';
-import { WalletName, useWallet } from '@aptos-labs/wallet-adapter-react';
+import { useWallet } from '@aptos-labs/wallet-adapter-react';
 
 const WalletConnectDemo = () => {
   const { connect, disconnect, account, connected } = useWallet();
@@ -197,7 +197,7 @@ const WalletConnectDemo = () => {
   const handleConnect = async () => {
     try {
       // Change below to the desired wallet name instead of "Petra"
-      await connect("Petra" as WalletName<"Petra">);
+      await connect("Petra");
       console.log('Connected to wallet:', account);
     } catch (error) {
       console.error('Failed to connect to wallet:', error);
@@ -219,7 +219,7 @@ const WalletConnectDemo = () => {
       <div>
         {connected ? (
           <div>
-            <p>Connected to: {account?.address}</p>
+            <p>Connected to: {account?.address.toString()}</p>
             <button onClick={handleDisconnect}>Disconnect</button>
           </div>
         ) : (
@@ -319,7 +319,7 @@ const SignMessageDemo = () => {
       <div>
         {connected ? (
           <div>
-            <p>Connected to: {account?.address}</p>
+            <p>Connected to: {account?.address.toString()}</p>
             <div className="flex flex-col gap-4">
               <textarea
                 value={message}
@@ -471,6 +471,7 @@ export default ChangeNetworkDemo;
 
 ```tsx filename="SignAndSubmitBCSTransactionDemo.tsx"
 const onSignAndSubmitBCSTransaction = async () => {
+  if (!account) return;
   const response = await signAndSubmitTransaction({
     sender: account.address,
     data: {
@@ -486,7 +487,7 @@ const onSignAndSubmitBCSTransaction = async () => {
   }
 };
 
-<button onClick={onSignAndSubmitTransaction}>
+<button onClick={onSignAndSubmitBCSTransaction}>
   Sign and submit BCS transaction
 </button>;
 ```
@@ -518,24 +519,24 @@ const onSignAndSubmitBCSTransaction = async () => {
 
        const { wallets = [], notDetectedWallets = [] } = useWallet();
 
-       const { aptosConnectWallets, availableWallets, installableWallets } =
+       const { petraWebWallets, availableWallets, installableWallets } =
          groupAndSortWallets(
            [...wallets, ...notDetectedWallets]
          );
 
        return (
          <div>
-           /** Wallets that use social login to create an account on the blockchain */
-           {aptosConnectWallets.map((aptosConnectwallet) => (
-             <WalletItemComponent wallet={aptosConnectwallet}/>
+           {/** Wallets that use social login to create an account on the blockchain */}
+           {petraWebWallets.map((petraWebWallet) => (
+             <WalletItemComponent key={petraWebWallet.name} wallet={petraWebWallet} />
            ))}
-           /** Wallets that are currently installed or loadable. */
+           {/** Wallets that are currently installed or loadable. */}
            {availableWallets.map((availableWallet) => (
-             <WalletItemComponent wallet={availableWallets}/>
+             <WalletItemComponent key={availableWallet.name} wallet={availableWallet} />
            ))}
-           /** Wallets that are NOT currently installed or loadable. */
+           {/** Wallets that are NOT currently installed or loadable. */}
            {installableWallets.map((installableWallet) => (
-             <WalletItemComponent wallet={installableWallets}/>
+             <WalletItemComponent key={installableWallet.name} wallet={installableWallet} />
            ))}
          </div>
        )
@@ -551,9 +552,19 @@ const onSignAndSubmitBCSTransaction = async () => {
      在渲染每个钱包的组件中：
 
      ```tsx filename="WalletItemComponent.tsx"
-     import { useWallet, WalletReadyState } from '@aptos-labs/wallet-adapter-react';
+     import {
+       type AdapterNotDetectedWallet,
+       type AdapterWallet,
+       isRedirectable,
+       useWallet,
+       WalletReadyState,
+     } from '@aptos-labs/wallet-adapter-react';
 
-     const WalletItemComponent = (wallet) => {
+     const WalletItemComponent = ({
+       wallet,
+     }: {
+       wallet: AdapterWallet | AdapterNotDetectedWallet;
+     }) => {
 
        const { connect } = useWallet();
 
@@ -570,7 +581,7 @@ const onSignAndSubmitBCSTransaction = async () => {
 
        // Otherwise, display the wallet
        return (
-         <Button onClick={connect(wallet)}>{wallet.name}</Button>
+         <Button onClick={() => connect(wallet.name)}>{wallet.name}</Button>
        )
      }
      ```
